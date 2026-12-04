@@ -155,7 +155,6 @@ enum ImportBenchmark {
     @MainActor
     static func formatResult(_ result: MeetingResult, totalTime: Double) -> [String: Any] {
         var json: [String: Any] = [
-            "engine": SpeechEngines.selectedKind.rawValue,
             "audio": result.audioPath ?? "",
             "engine": result.engineID ?? "",
             "duration_s": round(result.duration * 100) / 100,
