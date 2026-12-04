@@ -5,17 +5,15 @@ import Foundation
 /// Custom vocabulary (roadmap §7)
 ///
 /// A user-edited markdown file `<SupportDir>/vocabulary.md` (see `SupportDir.swift`), hot-reloaded
-/// and editable in-app (Settings → Edit Vocabulary...) via `TextFileEditorScene.swift`.
-/// Complements personal context: the context file carries *meaning* (who/what the user talks
-/// about), the vocabulary carries *spellings*. Two kinds of entries:
+/// and editable in-app (Settings → Edit Vocabulary...) via `VocabularyEditorScene.swift`.
+/// The vocabulary carries *spellings*. Two kinds of entries:
 ///
-///   - `terms`: correct spellings ("FluidAudio", "GitHub"). Injected as a terse list into the
-///     summarization system prompt, and applied as case-normalization replacements (any
-///     case-variant at a word boundary becomes the canonical spelling).
+///   - `terms`: correct spellings ("FluidAudio", "GitHub"). Applied as case-normalization
+///     replacements (any case-variant at a word boundary becomes the canonical spelling), and, for
+///     dictation, fed to the acoustic booster (`VocabularyBooster`).
 ///   - `replacements`: explicit misheard→correct fixes ({"from": "fluid audio", "to":
 ///     "FluidAudio"}). Applied deterministically to transcript text, so exact terms are guaranteed
-///     on the dictation path too, where no model runs at all any more. Deliberately NOT injected
-///     into the prompt: that would teach the model the misspellings.
+///     on every path, with no model involved.
 ///
 /// Matching semantics live in `BetterVoiceCore/VocabularyRules.swift` (tested):
 /// case-insensitive, word-boundary, longest-then-leftmost on overlap, no chaining.

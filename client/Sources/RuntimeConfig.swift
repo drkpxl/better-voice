@@ -190,7 +190,7 @@ final class RuntimeConfig {
     /// old install that may have a key" is the thing removed, so a second launch finds nothing to
     /// act on. The one exception is a delete that fails (locked keychain, a prompt the user
     /// declined): `RetiredConfig.keychainCleanupMarker` records that it is still owed and is
-    /// cleared only once the delete succeeds, so it is retried rather than forgotten.
+    /// cleared only once the delete succeeds, so it is retried (a few launches) rather than forgotten.
     ///
     /// `onboarding_version` is deliberately left alone: people who finished onboarding are not
     /// sent through it again because two of its screens no longer exist.
@@ -208,18 +208,19 @@ final class RuntimeConfig {
         }
     }
 
-    /// Delete the retired API key from the Keychain. The marker is persisted before the attempt, so
-    /// a crash or failure between here and the delete can't lose the obligation, and removed only
-    /// once the item is confirmed gone.
+    /// Delete the retired API key from the Keychain. The attempt is counted and persisted before it
+    /// is made, so a crash or failure between here and the delete can't lose the obligation, and the
+    /// marker is removed only once the item is confirmed gone (`RetiredConfig` bounds the retries).
     private func deleteRetiredKeychainItem() {
-        values[RetiredConfig.keychainCleanupMarker] = true
+        let attempts = values[RetiredConfig.keychainCleanupMarker] as? Int ?? 0
+        values[RetiredConfig.keychainCleanupMarker] = attempts + 1
         save()
         if LegacyKeychain.deleteSummarizationApiKey() {
             values.removeValue(forKey: RetiredConfig.keychainCleanupMarker)
             save()
             Logger.log("Config", "Retired summarization API key is gone from the Keychain")
         } else {
-            Logger.log("Config", "Couldn't delete the retired summarization API key from the Keychain; will retry next launch")
+            Logger.log("Config", "Couldn't delete the retired summarization API key from the Keychain; attempt \(attempts + 1) of \(RetiredConfig.maxKeychainCleanupAttempts)")
         }
     }
 

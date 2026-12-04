@@ -2,12 +2,10 @@
   Better Voice — Install
 ========================================
 
-On-device dictation and meeting notes for macOS. Everything is processed
-locally on your Mac; audio never leaves the machine unless you point
-summarization at a server you choose.
+On-device dictation and meeting transcription for macOS. Everything is
+processed locally on your Mac; audio never leaves the machine.
 
 Requirements: macOS 26 or later, Apple silicon.
-(Apple Intelligence recommended for the zero-setup default provider.)
 
 ----------------------------------------
   Install
@@ -25,15 +23,15 @@ Requirements: macOS 26 or later, Apple silicon.
 
 A short setup guides you through:
 
-- Choosing a workspace folder. Your transcripts, summaries, and speaker data
-  are saved here as plain files you can see, back up, and move.
-
 - Granting permissions. Better Voice will ask for these as needed:
     - Microphone          -- to record and transcribe your voice.
-    - Input Monitoring    -- so the dictation hotkey works in any app.
-    - Accessibility       -- to insert transcribed text at your cursor.
-  Grant them in System Settings -> Privacy & Security, then quit and reopen
-  Better Voice once so macOS applies them.
+    - Accessibility       -- so the dictation hotkey works in any app and
+                             text can be inserted at your cursor.
+    - System Audio Recording -- asked the first time you record a meeting,
+                             to capture the other side of a call.
+  Grant them in System Settings -> Privacy & Security.
+
+- Downloading the speech model (about 470 MB, once).
 
 ----------------------------------------
   Using it
@@ -45,17 +43,22 @@ Dictation (menu bar icon):
   Press Esc to cancel. Set or change the hotkey from the menu bar icon ->
   "Set Hotkeys...".
 
-Meeting notes (main window):
-  Drag in an .m4a/.mp3/.wav recording, paste an existing transcript, or
-  record a call live (menu bar -> "Start Meeting Recording", or the meeting
-  hotkey). The wizard transcribes it, separates and names the speakers,
-  writes a summary, and saves both to Apple Notes.
+Meeting transcripts (main window):
+  Drag in an .m4a/.mp3/.wav recording, or record a call live (menu bar ->
+  "Start Meeting Recording", or the meeting hotkey). Better Voice
+  transcribes it and tells the speakers apart, then shows the transcript in
+  the window. Name the speakers there if you like -- the transcript updates
+  as you type, and Better Voice remembers each voice for next time. Use
+  "Copy" to put the whole transcript on the clipboard as Markdown, or
+  "Save..." to write it to a .md file.
+
+  A copy of every transcript is also kept in
+  ~/Library/Application Support/BetterVoice2/Transcripts
+  (Settings -> General -> Open Transcripts Folder).
 
 Models:
   Speech is transcribed on-device by NVIDIA Parakeet (downloaded once on
-  first run, ~470 MB). Meeting summaries can use Apple on-device (default),
-  a local Ollama server, or any OpenAI-compatible endpoint (LM Studio,
-  llama.cpp, Jan, etc.). Configure under Settings.
+  first run, ~470 MB). No other model is needed.
 
 Updates:
   Menu bar icon -> "Check for Updates..." (Better Voice can also check

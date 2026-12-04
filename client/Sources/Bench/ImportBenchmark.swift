@@ -5,11 +5,12 @@ import BetterVoiceCore
 /// Offline import-pipeline evaluation CLI (permanent dev tool, BENCH builds only).
 ///
 /// Runs the file-import engine (`ImportPipeline`) against an audio file and prints a JSON result
-/// dict — no UI, no live capture, no writes to Apple Notes.
+/// dict — no UI and no live capture. `--markdown <path>` also writes the transcript document the app's
+/// result screen would show (`TranscriptDocument`), so the whole pipeline can be checked headlessly.
 ///
 /// Usage:
 ///   BetterVoice2 --bench-meeting <audio-file> [--locale zh-CN] [--single]
-///                [--workspace <dir>] [--output result.json]
+///                [--workspace <dir>] [--output result.json] [--markdown transcript.md]
 ///   BetterVoice2 --bench-meeting --batch <manifest.jsonl> [--output-dir results/]
 ///                [--locale zh-CN] [--single] [--workspace <dir>]
 ///
@@ -22,7 +23,7 @@ enum ImportBenchmark {
         let args = CommandLine.arguments
 
         guard let benchIdx = args.firstIndex(of: "--bench-meeting"), benchIdx + 1 < args.count else {
-            print("Usage: BetterVoice2 --bench-meeting <audio-file> [--locale zh-CN] [--single] [--workspace <dir>] [--output result.json]")
+            print("Usage: BetterVoice2 --bench-meeting <audio-file> [--locale zh-CN] [--single] [--workspace <dir>] [--output result.json] [--markdown transcript.md]")
             print("       BetterVoice2 --bench-meeting --batch <manifest.jsonl> [--output-dir results/] [--locale zh-CN] [--single] [--workspace <dir>]")
             return
         }
@@ -47,12 +48,13 @@ enum ImportBenchmark {
         } else {
             let audioPath = args[benchIdx + 1]
             let output = parseArg(args, key: "--output")
-            await runSingle(audioPath: audioPath, locale: locale, single: single, outputPath: output)
+            let markdown = parseArg(args, key: "--markdown")
+            await runSingle(audioPath: audioPath, locale: locale, single: single, outputPath: output, markdownPath: markdown)
         }
     }
 
     @MainActor
-    static func runSingle(audioPath: String, locale: String?, single: Bool, outputPath: String?) async {
+    static func runSingle(audioPath: String, locale: String?, single: Bool, outputPath: String?, markdownPath: String?) async {
         let fileURL = URL(fileURLWithPath: audioPath)
         guard FileManager.default.fileExists(atPath: audioPath) else {
             print("Error: file not found: \(audioPath)")
@@ -72,6 +74,19 @@ enum ImportBenchmark {
             )
             let totalTime = CFAbsoluteTimeGetCurrent() - startTime
             let json = formatResult(result, totalTime: totalTime)
+
+            if let markdownPath {
+                // Same document the result screen renders, speakers left as "Speaker N".
+                let mode: SpeakerMode = single ? .single : .multi
+                let rendered = TranscriptDocument.render(
+                    result: result,
+                    source: .importedFile(name: fileURL.lastPathComponent),
+                    speakerNames: [:],
+                    speakerCount: TranscriptDocument.speakerCount(for: result, speakerMode: mode)
+                )
+                try? rendered.markdown.write(toFile: markdownPath, atomically: true, encoding: .utf8)
+                print("Markdown: \(markdownPath)")
+            }
 
             if let outputPath {
                 let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
@@ -139,6 +154,7 @@ enum ImportBenchmark {
     static func formatResult(_ result: MeetingResult, totalTime: Double) -> [String: Any] {
         var json: [String: Any] = [
             "audio": result.audioPath ?? "",
+            "engine": result.engineID ?? "",
             "duration_s": round(result.duration * 100) / 100,
             "total_processing_s": round(totalTime * 100) / 100,
             "rtfx": round(result.duration / max(totalTime, 0.01) * 10) / 10,

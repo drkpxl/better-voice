@@ -146,8 +146,7 @@ struct MarkdownEditorView: NSViewRepresentable {
     }
 }
 
-/// Lets a SwiftUI parent (`TextFileEditorRootView`, for the Personal Context / Vocabulary
-/// editor windows) pull the editor's live text (e.g. for Save) without threading it through
+/// Lets a SwiftUI parent pull the editor's live text (e.g. for Save) without threading it through
 /// `MarkdownEditorView`'s normal SwiftUI state-diffing update cycle.
 @MainActor
 final class MarkdownEditorController {

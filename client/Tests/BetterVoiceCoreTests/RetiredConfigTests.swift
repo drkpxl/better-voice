@@ -93,10 +93,16 @@ final class RetiredConfigTests: XCTestCase {
     }
 
     func test_aPendingCleanupMarkerKeepsRequestingCleanup() {
-        let out = RetiredConfig.strip([RetiredConfig.keychainCleanupMarker: true])
+        let out = RetiredConfig.strip([RetiredConfig.keychainCleanupMarker: 1])
         XCTAssertTrue(out.keychainCleanupNeeded)
         XCTAssertFalse(out.changed)
-        XCTAssertEqual(out.values[RetiredConfig.keychainCleanupMarker] as? Bool, true, "the marker is the caller's to clear, after the delete succeeds")
+        XCTAssertEqual(out.values[RetiredConfig.keychainCleanupMarker] as? Int, 1, "the marker is the caller's to clear, after the delete succeeds")
+    }
+
+    func test_cleanupStopsAfterTheAttemptLimit() {
+        let spent = RetiredConfig.maxKeychainCleanupAttempts
+        XCTAssertFalse(RetiredConfig.strip([RetiredConfig.keychainCleanupMarker: spent]).keychainCleanupNeeded)
+        XCTAssertTrue(RetiredConfig.strip([RetiredConfig.keychainCleanupMarker: spent - 1]).keychainCleanupNeeded)
     }
 
     func test_aMeetingSectionWithoutRetiredKeysIsLeftAlone() {

@@ -27,17 +27,22 @@ public enum RetiredConfig {
     /// Keys under `meeting` that existed only for retired features.
     public static let meetingKeys = ["summarization", "default_type"]
 
-    /// Set while the leftover Keychain item still needs deleting, and cleared once it is gone, so
-    /// a delete that failed (locked keychain, a prompt the user declined) is retried on the next
-    /// launch instead of being forgotten along with the key that recorded the need.
-    public static let keychainCleanupMarker = "pending_keychain_cleanup"
+    /// Counts the attempts made to delete the leftover Keychain item, and is removed once it is
+    /// gone. While it is present and below `maxKeychainCleanupAttempts`, a delete that failed
+    /// (locked keychain, a prompt the user declined) is retried on the next launch instead of being
+    /// forgotten along with the key that recorded the need.
+    public static let keychainCleanupMarker = "keychain_cleanup_attempts"
+
+    /// Launches to keep trying for. An item this app can never delete (created under a different
+    /// signing identity, say) must not raise a Keychain prompt on every launch forever.
+    public static let maxKeychainCleanupAttempts = 3
 
     public struct Outcome {
         public let values: [String: Any]
         /// Dotted paths of what was removed, for the log.
         public let removed: [String]
         /// A credential may still be sitting in the Keychain: a provider section was found, or an
-        /// earlier cleanup attempt never finished.
+        /// earlier cleanup attempt never finished (and hasn't used up its attempts).
         public let keychainCleanupNeeded: Bool
         public var changed: Bool { !removed.isEmpty }
     }
@@ -66,7 +71,8 @@ public enum RetiredConfig {
             if touched { values["meeting"] = meeting }
         }
 
-        let pending = (input[keychainCleanupMarker] as? Bool) == true
+        let attempts = input[keychainCleanupMarker] as? Int
+        let pending = attempts.map { $0 < maxKeychainCleanupAttempts } ?? false
         return Outcome(values: values, removed: removed, keychainCleanupNeeded: providerSeen || pending)
     }
 }
