@@ -6,7 +6,17 @@ APP_CONTENTS = $(APP_BUNDLE)/Contents
 APP_MACOS = $(APP_CONTENTS)/MacOS
 APP_FRAMEWORKS = $(APP_CONTENTS)/Frameworks
 APP_RESOURCES = $(APP_CONTENTS)/Resources
-BIN_PATH = .build/debug
+# Build configuration for the dev bundle. `make run CONFIG=release` gives an optimized dev build:
+# worth it when using Whisper, which is several times slower unoptimized. It keeps the headless
+# `--bench-*` entry points (normally debug-only) so the bundle can still be checked from a shell.
+# Official releases never come from here; scripts/build-dmg.sh does its own `swift build -c release`.
+CONFIG ?= debug
+ifeq ($(CONFIG),release)
+SWIFT_BUILD_FLAGS = -c release -Xswiftc -DBENCH
+else
+SWIFT_BUILD_FLAGS =
+endif
+BIN_PATH = .build/$(CONFIG)
 # `make` builds the DEV channel (distinct .dev bundle id, see scripts/apply-channel.sh), and the
 # app logs to a channel-specific dir so dev + release logs don't interleave when both run.
 LOG_DIR = $(HOME)/Library/Logs/$(APP_NAME)-Dev
@@ -30,7 +40,7 @@ LAUNCHD_PLIST = ~/Library/LaunchAgents/$(LAUNCHD_LABEL).plist
 LEGACY_LAUNCHD_PLIST = ~/Library/LaunchAgents/com.drkpxl.bettervoice2.plist
 
 build:
-	swift build
+	swift build $(SWIFT_BUILD_FLAGS)
 
 # Build a signed app bundle (embeds Sparkle.framework) — shared by run/install, same as build-dmg.sh.
 # SPM only produces Sparkle.framework, it doesn't embed it into the .app automatically.
@@ -57,7 +67,7 @@ bundle: build
 	@rm -rf $(APP_RESOURCES)/mlx-swift_Cmlx.bundle
 	@cp -R $(BIN_PATH)/mlx-swift_Cmlx.bundle $(APP_RESOURCES)/
 	@# Shortcuts/Spotlight actions (Sources/Intents): Xcode's metadata step, which swift build skips.
-	@./scripts/appintents-metadata.sh debug $(APP_RESOURCES)
+	@./scripts/appintents-metadata.sh $(CONFIG) $(APP_RESOURCES)
 	@rm -rf $(APP_FRAMEWORKS)/Sparkle.framework
 	@cp -R $(BIN_PATH)/Sparkle.framework $(APP_FRAMEWORKS)/Sparkle.framework
 	@otool -l $(APP_MACOS)/$(APP_NAME) | grep -q "@executable_path/../Frameworks" \
@@ -84,7 +94,7 @@ run: bundle
 
 # Run the raw binary directly (debugging only — microphone may not work)
 run-raw: build
-	.build/debug/$(APP_NAME)
+	$(BIN_PATH)/$(APP_NAME)
 
 clean:
 	swift package clean
