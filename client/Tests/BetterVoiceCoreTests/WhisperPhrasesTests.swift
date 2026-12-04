@@ -69,4 +69,45 @@ final class WhisperPhrasesTests: XCTestCase {
         XCTAssertEqual(phrases.count, 2)
         for p in phrases { XCTAssertEqual(p.start, 5); XCTAssertEqual(p.end, 5) }
     }
+
+    // MARK: long run-ons
+
+    func testRunOnWithNoPunctuationIsCutIntoPiecesNearTheMaximumLength() {
+        let text = "and I forget how well he went to work in his brewery as a bartender and after her husband died he kept on attending the bar and then he married her and after they were married then from that union my husband and his sister were born"
+        let phrases = WhisperPhrases.phrases(from: [TimedSegment(text: text, start: 418, end: 442.6)])
+        XCTAssertGreaterThanOrEqual(phrases.count, 3)
+        XCTAssertEqual(phrases.first?.start, 418)
+        XCTAssertEqual(phrases.last?.end ?? 0, 442.6, accuracy: 1e-9)
+        for (a, b) in zip(phrases, phrases.dropFirst()) { XCTAssertEqual(a.end, b.start, accuracy: 1e-9) }
+        for p in phrases { XCTAssertLessThanOrEqual(p.end - p.start, 12, "piece \(p.text)") }
+        // No words lost, none reordered.
+        XCTAssertEqual(phrases.map(\.text).joined(separator: " "), text)
+    }
+
+    func testCutsPreferCommasThenConjunctions() {
+        let text = "We went down to the old mill by the river and walked along the bank for a long while, and after that we came back up the hill toward the house"
+        let phrases = WhisperPhrases.phrases(from: [TimedSegment(text: text, start: 0, end: 16)])
+        XCTAssertEqual(phrases.count, 2)
+        XCTAssertTrue(phrases[0].text.hasSuffix("while,"), phrases[0].text)
+        XCTAssertTrue(phrases[1].text.hasPrefix("and after"), phrases[1].text)
+    }
+
+    func testShortSentencesAreNeverCut() {
+        let phrases = WhisperPhrases.phrases(from: [TimedSegment(text: "It was on Chester Avenue and it was new at first, you know", start: 0, end: 7.9)])
+        XCTAssertEqual(phrases.count, 1)
+    }
+
+    func testLongSpanWithTooFewWordsToCutIsLeftAlone() {
+        let phrases = WhisperPhrases.phrases(from: [TimedSegment(text: "Hmm.", start: 0, end: 30)])
+        XCTAssertEqual(phrases, [Phrase(text: "Hmm.", start: 0, end: 30)])
+    }
+
+    func testEachLongSentenceInASegmentIsCutWithinItsOwnShare() {
+        let a = String(repeating: "word ", count: 40).trimmingCharacters(in: .whitespaces) + "."
+        let b = "Short one."
+        let phrases = WhisperPhrases.phrases(from: [TimedSegment(text: a + " " + b, start: 0, end: 30)])
+        XCTAssertEqual(phrases.last?.text, b)
+        XCTAssertEqual(phrases.last?.end ?? 0, 30, accuracy: 1e-9)
+        XCTAssertGreaterThan(phrases.count, 2)
+    }
 }

@@ -179,4 +179,44 @@ public enum RepetitionLoopDetector {
         }
         return spans
     }
+
+    // MARK: - After a re-run
+
+    /// How many words of text just before a span are compared against a re-run's sentences.
+    public static let seamContextWords = 60
+    /// A sentence shorter than this is never dropped as a repeat ("Yes." is allowed to recur).
+    public static let minRepeatedSentenceWords = 3
+
+    /// Remove the leading sentences of a re-run that merely repeat what was already transcribed just
+    /// before the span.
+    ///
+    /// A loop often begins after the decoder has already written the real words, with timestamps
+    /// squeezed into a second or two; re-running the span then transcribes those same words again, so
+    /// pasting the re-run in would say them twice. Each leading sentence whose words appear, in
+    /// order and contiguously, in the last `seamContextWords` words of `previousText` is dropped, and
+    /// the first sentence that does not ends the check.
+    ///
+    /// The result is sentence-level segments (`WhisperPhrases` interpolation), since a repeated
+    /// sentence has to be removable on its own.
+    public static func droppingRepeatedLead(
+        of replacement: [TimedSegment],
+        after previousText: String
+    ) -> (kept: [TimedSegment], dropped: Int) {
+        let tail = Array(words(in: previousText).suffix(seamContextWords))
+        let sentences = WhisperPhrases.phrases(from: replacement)
+        var dropped = 0
+        for phrase in sentences {
+            let w = words(in: phrase.text)
+            guard w.count >= minRepeatedSentenceWords, containsRun(tail, w) else { break }
+            dropped += 1
+        }
+        let kept = sentences.dropFirst(dropped).map { TimedSegment(text: $0.text, start: $0.start, end: $0.end) }
+        return (Array(kept), dropped)
+    }
+
+    private static func containsRun(_ haystack: [String], _ needle: [String]) -> Bool {
+        guard !needle.isEmpty, haystack.count >= needle.count else { return false }
+        for i in 0...(haystack.count - needle.count) where Array(haystack[i..<(i + needle.count)]) == needle { return true }
+        return false
+    }
 }

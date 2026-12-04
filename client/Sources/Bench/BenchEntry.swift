@@ -35,6 +35,13 @@ enum BenchEntry {
             SpeechEngines.benchOverride = kind
         }
 
+        if args.contains("--bench-diarize") {
+            runAccessory { finish in
+                Task { await EngineBench.runDiarize(); finish() }
+            }
+            return true
+        }
+
         // Engine-level transcription of one file / in-memory latency. See EngineBench.
         if args.contains("--bench-transcribe") || args.contains("--bench-latency") {
             runAccessory { finish in
