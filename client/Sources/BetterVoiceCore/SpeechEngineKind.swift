@@ -7,6 +7,8 @@ import Foundation
 /// persisted-value fallback can be unit-tested without the app target.
 public enum SpeechEngineKind: String, CaseIterable, Sendable, Identifiable {
     case parakeet = "parakeet-tdt-v3"
+    case whisperLargeV3 = "whisper-large-v3"
+    case whisperLargeV3Turbo = "whisper-large-v3-turbo"
 
     public var id: String { rawValue }
 
@@ -23,6 +25,17 @@ public enum SpeechEngineKind: String, CaseIterable, Sendable, Identifiable {
     public var displayName: String {
         switch self {
         case .parakeet: return "Parakeet TDT v3"
+        case .whisperLargeV3: return "Whisper large-v3"
+        case .whisperLargeV3Turbo: return "Whisper large-v3 turbo"
+        }
+    }
+
+    /// Whether this engine is an OpenAI Whisper model run from a local model folder (as opposed to
+    /// Parakeet, which the app downloads and caches itself).
+    public var isWhisper: Bool {
+        switch self {
+        case .parakeet: return false
+        case .whisperLargeV3, .whisperLargeV3Turbo: return true
         }
     }
 }
