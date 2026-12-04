@@ -37,6 +37,11 @@ final class SystemAudioCapturer: NSObject, @unchecked Sendable {
     /// dispatched across queues.
     var onAudioLevel: (@Sendable (Float) -> Void)?
 
+    /// Raw captured buffers, called on the IO queue right after the WAV write (NOT the main
+    /// actor). Same contract as `MicCapturer.onPCMBuffer`: set before `start()`, must not block,
+    /// and must not retain the buffer past the call. Used by the meeting silence watcher.
+    var onPCMBuffer: (@Sendable (AVAudioPCMBuffer) -> Void)?
+
     // WAV writing (shared implementation)
     private lazy var wavWriter = PCMWavWriter(url: audioFileURL, logLabel: "SysAudio WAV saved")
 
@@ -266,6 +271,7 @@ final class SystemAudioCapturer: NSObject, @unchecked Sendable {
         // Write WAV (raw system stream; diarized offline from this file at import — one half of
         // the two-file meeting capture, see `MicCapturer`'s doc comment for the other half).
         wavWriter.write(buffer: pcmBuffer)
+        onPCMBuffer?(pcmBuffer)
     }
 
     /// Normalized (0...1) RMS amplitude of a buffer's channel 0, for float or int16 PCM.

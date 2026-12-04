@@ -151,3 +151,10 @@
 "Quitting now stops the recording — it won't be transcribed. Quit anyway?" = "Quitting now stops the recording — it won't be transcribed. Quit anyway?";
 "Dictate into any app with a hotkey, and turn meeting recordings into speaker-labelled transcripts you can copy or save — everything runs locally on your Mac." = "Dictate into any app with a hotkey, and turn meeting recordings into speaker-labelled transcripts you can copy or save — everything runs locally on your Mac.";
 "Drop in a recording to get a transcript you can copy or save." = "Drop in a recording to get a transcript you can copy or save.";
+/* --- Silence prompt (live meeting recording) --- */
+"Ask to stop after 30 seconds without speech" = "Ask to stop after 30 seconds without speech";
+"Still recording?" = "Still recording?";
+"No one has spoken for %@." = "No one has spoken for %@.";
+"%@ Stop the recording, or ignore this to keep going." = "%@ Stop the recording, or ignore this to keep going.";
+"Keep Recording" = "Keep Recording";
+"Stop Recording" = "Stop Recording";

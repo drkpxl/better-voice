@@ -46,6 +46,17 @@ enum BenchEntry {
             return true
         }
 
+        // Meeting silence detector on audio files. See SilenceBenchmark.
+        if args.contains("--bench-silence") {
+            runAccessory { finish in
+                Task {
+                    await SilenceBenchmark.run()
+                    finish()
+                }
+            }
+            return true
+        }
+
         // Editor edit/dirty/save chain sanity check, no GUI interaction needed.
         if args.contains("--bench-editor") {
             let harness = EditorBenchHarness()
