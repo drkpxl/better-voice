@@ -76,6 +76,22 @@
 /* --- Shared folder picker (Settings / Welcome / Meetings) --- */
 "Choose..." = "Choose...";
 
+/* --- Speech engine picker (Settings > General) + Whisper notes --- */
+"Speech engine" = "Speech engine";
+"%@ (not installed)" = "%@ (not installed)";
+"%@ is not installed. Looked in: %@" = "%@ is not installed. Looked in: %@";
+"Parakeet: the fastest, and it times every word. Downloads its model on first use." = "Parakeet: the fastest, and it times every word. Downloads its model on first use.";
+"Whisper large-v3: the slowest, with the most detailed punctuation. Times sentences, not words." = "Whisper large-v3: the slowest, with the most detailed punctuation. Times sentences, not words.";
+"Whisper large-v3 turbo: in between, much faster than large-v3 with nearly the same wording. Times sentences, not words." = "Whisper large-v3 turbo: in between, much faster than large-v3 with nearly the same wording. Times sentences, not words.";
+"Whisper models folder" = "Whisper models folder";
+"Choose..." = "Choose...";
+"Choose" = "Choose";
+"Use Default" = "Use Default";
+"Choose the folder that contains mlx-community/whisper-large-v3-turbo and the other Whisper model folders." = "Choose the folder that contains mlx-community/whisper-large-v3-turbo and the other Whisper model folders.";
+"Whisper reads its models from this folder (the same one oMLX uses) and does not download them. Models stay in memory while their engine is selected." = "Whisper reads its models from this folder (the same one oMLX uses) and does not download them. Models stay in memory while their engine is selected.";
+"Boosting applies to the Parakeet engine only. Whisper cannot be biased toward your terms; vocabulary replacements still apply to it." = "Boosting applies to the Parakeet engine only. Whisper cannot be biased toward your terms; vocabulary replacements still apply to it.";
+"Whisper recognizes about a hundred languages. Automatic uses your Mac's first language, because Whisper cannot detect one; pick the language you speak if you dictate in another. Filler-word removal only runs for English." = "Whisper recognizes about a hundred languages. Automatic uses your Mac's first language, because Whisper cannot detect one; pick the language you speak if you dictate in another. Filler-word removal only runs for English.";
+
 /* --- In-app text file editor (Personal Context window) --- */
 "Personal Context" = "Personal Context";
 "Vocabulary" = "Vocabulary";

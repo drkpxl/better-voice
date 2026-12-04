@@ -109,6 +109,13 @@ final class RuntimeConfig {
         SpeechEngineKind.resolve(values["speech_engine"] as? String)
     }
 
+    /// The folder holding the Whisper model folders (`<root>/mlx-community/whisper-large-v3-turbo`, ...),
+    /// as the user typed or chose it; nil/blank means the default (`~/.omlx/models`, oMLX's own model
+    /// directory). Read through `WhisperModels.root()`, which expands `~` and resolves symlinks.
+    var whisperModelsRoot: String? {
+        (values["models_root"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
+    }
+
     /// `speechLanguage` as a `Locale`, for the transcriber's `locale:` parameter.
     var speechLocale: Locale? { speechLanguage.map { Locale(identifier: $0) } }
 

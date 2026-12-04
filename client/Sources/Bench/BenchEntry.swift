@@ -1,5 +1,6 @@
 #if BENCH
 import AppKit
+import BetterVoiceCore
 
 /// The one entry point the product knows about for offline measurement.
 ///
@@ -23,6 +24,27 @@ enum BenchEntry {
     /// Dock icon shows up during a scripted run.
     static func runIfRequested() -> Bool {
         let args = CommandLine.arguments
+
+        // `--engine <rawValue>` pins the speech engine for this process (every harness below reads
+        // `SpeechEngines.current`), e.g. `--engine whisper-large-v3-turbo`. Never persisted.
+        if let idx = args.firstIndex(of: "--engine"), idx + 1 < args.count {
+            guard let kind = SpeechEngineKind(rawValue: args[idx + 1]) else {
+                print("Unknown --engine \(args[idx + 1]). Known: \(SpeechEngineKind.allCases.map(\.rawValue).joined(separator: ", "))")
+                return true
+            }
+            SpeechEngines.benchOverride = kind
+        }
+
+        // Engine-level transcription of one file / in-memory latency. See EngineBench.
+        if args.contains("--bench-transcribe") || args.contains("--bench-latency") {
+            runAccessory { finish in
+                Task {
+                    if args.contains("--bench-transcribe") { await EngineBench.runTranscribe() } else { await EngineBench.runLatency() }
+                    finish()
+                }
+            }
+            return true
+        }
 
         // Offline import-pipeline evaluation. See ImportBenchmark for the flag list.
         if args.contains("--bench-meeting") {

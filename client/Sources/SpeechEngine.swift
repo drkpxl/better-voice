@@ -22,6 +22,10 @@ protocol SpeechEngine: Actor {
     /// behind each other and delaying the final one.
     nonisolated var supportsLivePreview: Bool { get }
 
+    /// The languages this engine can be told to expect, for the speech-language picker (`code` is
+    /// what `RuntimeConfig.speechLanguage` stores).
+    nonisolated var supportedLanguages: [(code: String, name: String)] { get }
+
     /// Models are loaded in memory; `transcribe` will not have to prepare first.
     var isReady: Bool { get }
 
@@ -71,7 +75,14 @@ enum SpeechEngines {
     /// model phase. Set once by `AppDelegate`.
     static var onSelectionChange: (() -> Void)?
 
+    #if BENCH
+    /// Headless bench override (`--engine <rawValue>`): pins the engine for this process without
+    /// touching the persisted preference. Debug builds only.
+    static var benchOverride: SpeechEngineKind?
+    static var selectedKind: SpeechEngineKind { benchOverride ?? RuntimeConfig.shared.speechEngine }
+    #else
     static var selectedKind: SpeechEngineKind { RuntimeConfig.shared.speechEngine }
+    #endif
 
     /// The engine every call site should use. Resolved per call, never cached by the caller, so a
     /// switch in Settings applies to the next dictation or recording without a relaunch.
@@ -80,6 +91,8 @@ enum SpeechEngines {
     static func engine(for kind: SpeechEngineKind) -> any SpeechEngine {
         switch kind {
         case .parakeet: return ParakeetTranscriber.shared
+        case .whisperLargeV3: return WhisperTranscriber.largeV3
+        case .whisperLargeV3Turbo: return WhisperTranscriber.turbo
         }
     }
 
