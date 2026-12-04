@@ -257,17 +257,22 @@ final class MeetingCoordinator {
                 return
             }
 
-            // Omit the mic file from the hand-off when it turned out empty (denied/failed mic, or
-            // simply nobody spoke into it) — `MeetingSession` falls back to system-only `.multi`
-            // diarization in that case, matching pre-two-file behavior.
+            // Omit whichever file turned out empty; at least one has audio (guarded above).
+            // - No mic (denied/failed, or nobody spoke into it): `MeetingSession` diarizes the
+            //   system audio alone.
+            // - No system audio (an in-person meeting, nothing played, or System Audio Recording
+            //   denied): `MeetingSession` diarizes the mic alone. This used to hand the silent
+            //   system file over regardless, where the pipeline's silence gate rejected it and the
+            //   whole recording failed with "no audible speech" while the mic WAV sat on disk.
             let micHandoffURL = micEmpty ? nil : micFileURL
-            Logger.log("Meeting", "Stop Meeting Recording — handing off system: \(systemFileURL.lastPathComponent), mic: \(micHandoffURL?.lastPathComponent ?? "none (empty/absent)") for processing")
+            let systemHandoffURL = systemEmpty ? nil : systemFileURL
+            Logger.log("Meeting", "Stop Meeting Recording — handing off system: \(systemHandoffURL?.lastPathComponent ?? "none (empty/absent)"), mic: \(micHandoffURL?.lastPathComponent ?? "none (empty/absent)") for processing")
 
             // Open the window FIRST — ImportLauncher's contract requires this so the window's
             // onChange observer already exists before the request lands (see
             // ImportLauncher's doc comment).
             WindowRouter.shared.open(id: WindowID.main)
-            ImportLauncher.shared.requestLiveMeeting(micFileURL: micHandoffURL, systemFileURL: systemFileURL)
+            ImportLauncher.shared.requestLiveMeeting(micFileURL: micHandoffURL, systemFileURL: systemHandoffURL)
         }
     }
 

@@ -31,7 +31,7 @@ final class ImportLauncher {
         /// (system required, mic best-effort — nil when the mic was denied/failed/silent) — skip
         /// the file-choosing screen and go straight to
         /// `MeetingSession.beginLiveMeeting(micFileURL:systemFileURL:)`.
-        case liveMeeting(micFileURL: URL?, systemFileURL: URL)
+        case liveMeeting(micFileURL: URL?, systemFileURL: URL?)
     }
 
     /// Bumped on each request; `MeetingsRootView` watches this to drain (in addition to draining
@@ -49,7 +49,7 @@ final class ImportLauncher {
 
     /// `MeetingCoordinator`'s Stop Meeting hand-off — see the type doc for the required
     /// open-window-first ordering.
-    func requestLiveMeeting(micFileURL: URL?, systemFileURL: URL) {
+    func requestLiveMeeting(micFileURL: URL?, systemFileURL: URL?) {
         pending = .liveMeeting(micFileURL: micFileURL, systemFileURL: systemFileURL)
         requestToken += 1
     }

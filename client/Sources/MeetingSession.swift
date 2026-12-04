@@ -120,10 +120,12 @@ final class MeetingSession {
     /// native-rate WAVs instead of one mixed file. Runs each file through `ImportPipeline` and merges
     /// the results, so the mic track is the user and the system track is everyone else.
     ///
-    /// `micFileURL` is nil when `MeetingCoordinator` already determined the mic channel was absent
-    /// (denied/failed to start) or effectively silent; processing then covers the system audio alone.
-    func beginLiveMeeting(micFileURL: URL?, systemFileURL: URL) {
-        fileURL = systemFileURL
+    /// Either URL is nil when `MeetingCoordinator` already determined that channel was absent
+    /// (denied/failed to start) or effectively silent; processing then covers the other alone. Both
+    /// nil never reaches here (the coordinator shows its "no audio was captured" alert instead).
+    func beginLiveMeeting(micFileURL: URL?, systemFileURL: URL?) {
+        guard let primary = systemFileURL ?? micFileURL else { return }
+        fileURL = primary
         speakerMode = .multi
         source = .liveRecording
         startProcessing()
@@ -162,7 +164,31 @@ final class MeetingSession {
     /// Both files go through the SAME `pipeline` instance sequentially, never concurrently —
     /// `ImportPipeline.run` resets all of its per-run state at the top of each call, so two
     /// awaited-in-order calls are safe; concurrent calls would not be.
-    private func runLiveMeetingProcessing(micFileURL: URL?, systemFileURL: URL) async {
+    ///
+    /// With no system audio the mic is the whole meeting — typically people in one room — so it is
+    /// diarized (`.multi`) like an imported recording instead of being labelled as the user alone.
+    private func runLiveMeetingProcessing(micFileURL: URL?, systemFileURL: URL?) async {
+        guard let systemFileURL else {
+            guard let micFileURL else { return }
+            do {
+                let res = try await pipeline.run(micFileURL, speakerMode: .multi) { [weak self] phase, frac in
+                    guard let self else { return }
+                    self.phase = phase
+                    self.progress = frac
+                }
+                guard !Task.isCancelled else { return }
+                showResult(MeetingResult(
+                    segments: res.segments,
+                    duration: res.duration,
+                    audioPath: micFileURL.path,
+                    date: Self.creationDate(of: micFileURL) ?? res.date,
+                    engineID: res.engineID
+                ))
+            } catch {
+                fail(error)
+            }
+            return
+        }
         do {
             let systemResult = try await pipeline.run(systemFileURL, speakerMode: .multi) { [weak self] phase, frac in
                 guard let self else { return }
