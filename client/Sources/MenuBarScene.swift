@@ -135,7 +135,7 @@ struct MenuBarMenu: View {
             Text(t("Speech model download failed"))
             Button(t("Retry Speech Model Download")) {
                 Task {
-                    do { try await ParakeetTranscriber.shared.prepare() } catch {
+                    do { try await SpeechEngines.current.prepare() } catch {
                         Logger.log("App", "Speech model retry failed: \(error)")
                     }
                 }

@@ -356,7 +356,7 @@ final class VoiceModule {
             let tAsr = CFAbsoluteTimeGetCurrent()
             let transcript: Transcript
             do {
-                transcript = try await ParakeetTranscriber.shared.transcribe(
+                transcript = try await SpeechEngines.current.transcribe(
                     audio: audio,
                     locale: RuntimeConfig.shared.speechLocale,
                     boostTerms: Vocabulary.shared.boostTerms

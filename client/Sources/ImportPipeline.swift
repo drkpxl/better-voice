@@ -76,8 +76,10 @@ final class ImportPipeline {
 
     // MARK: State (reset per run)
 
-    /// The ASR engine. The shared instance, not an injected one: see `ParakeetTranscriber`.
-    private let transcriber = ParakeetTranscriber.shared
+    /// The ASR engine for the current run. Re-resolved at the top of every `run`, so a change in
+    /// Settings applies to the next recording; held for the run so both live-meeting passes (system
+    /// then mic) and every stage within a pass use the same engine.
+    private var transcriber: any SpeechEngine = SpeechEngines.current
 
     private var segmentBuffer: SegmentBuffer?
     /// Batched segments, used only for the flat (single-speaker) transcript. On the labeled
@@ -130,6 +132,7 @@ final class ImportPipeline {
         allPhraseEntries = []
         duration = 0
         setupSegmentBuffer()
+        transcriber = SpeechEngines.current
         audioFileURL = fileURL
         meetingId = "import-" + fileURL.deletingPathExtension().lastPathComponent
         progressHandler = onProgress
@@ -182,7 +185,7 @@ final class ImportPipeline {
         // the transcription call with no progress reported at all. Measured: 132s of silence with the
         // bar at zero. Hoisting it here is the whole point of `.preparingModels`.
         if await !transcriber.isReady {
-            Logger.log("Import", "Engine not ready; preparing (first run downloads ~470 MB)")
+            Logger.log("Import", "Engine \(transcriber.engineID) not ready; preparing (first run downloads its models)")
             report(.preparingModels, 0)
             do {
                 try await transcriber.prepare(progress: { [weak self] fraction in

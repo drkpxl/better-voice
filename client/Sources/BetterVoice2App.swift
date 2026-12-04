@@ -164,50 +164,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = PermissionManager.checkAccessibility()
         }
 
-        // Warm the ASR models at launch so the first hotkey press or import never pays for loading
-        // them. Measured on the 57-minute fixture: 174.4s cold against 42.4s warm, so the cold path is
-        // ~132s of first-run download plus CoreML compile — far too long to sit behind a hotkey.
-        //
-        // Fire-and-forget, and deliberately NOT gated on `needsOnboarding`: a returning user whose
-        // cache was cleared (or who is upgrading into Parakeet for the first time) needs it just as
-        // much, and `prepare` is idempotent and single-flighted, so racing onboarding's own download
-        // yields one fetch rather than two. Failures are logged and swallowed — the import path
-        // re-prepares and reports a real error there, where a user is actually watching.
-        Task {
-            do {
-                try await ParakeetTranscriber.shared.prepare()
-                Logger.log("App", "ASR models warm")
-                // Only users with a vocabulary pay the ~100 MB CTC download.
-                if !Vocabulary.shared.boostTerms.isEmpty {
-                    try? await VocabularyBooster.shared.prepare()
-                }
-            } catch {
-                Logger.log("App", "ASR warm-up failed (will retry at point of use): \(error)")
-            }
-        }
-
-        // Watch the model phase and mirror it into the two places that need it: the dictation gate
-        // (so the hotkey can refuse a press instead of recording audio it cannot transcribe) and the
-        // menu bar (so a first-run download is something the user can SEE).
-        //
-        // Polling rather than a stream: `AsrModelStore` is deliberately Foundation-only and publishes
-        // no observation seam, and a half-second tick against an in-process actor costs nothing next
-        // to the download it is reporting on. It stops as soon as the models are installed.
-        Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                let phase = await ParakeetTranscriber.shared.phase
-                guard let self else { return }
-                self.voiceModule.applyModelPhase(phase)
-                self.menuModel.asrPhase = phase
-                // Stage text ("file 2 of 4") rather than a percentage. The downloader logs each
-                // transition itself, so this loop only mirrors it to the UI — 1.1.0 wrote NOTHING on
-                // this path across a 470 MB fetch, which is why the hang was indistinguishable from a
-                // broken hotkey in the log.
-                self.menuModel.asrActivity = ParakeetTranscriber.shared.activity
-                if case .installed = phase { break }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
+        // Warm the selected engine's models and mirror their phase into the dictation gate and the
+        // menu bar; re-run whenever the engine is switched in Settings.
+        startSpeechEngineWatch()
+        SpeechEngines.onSelectionChange = { [weak self] in self?.startSpeechEngineWatch() }
 
         // menu-bar icon tracks the server connection
         ModelServer.shared.onStatusChange = { [weak self] status in
@@ -355,6 +315,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// - The Notes destination picker mid-`save()` (`NotesDestinationPickerViewModel.
     ///   activePicker`): a `createFolder` may have reached Notes with the config write still
     ///   pending; quitting then orphans the new folder, so confirm first.
+    // MARK: - Speech engine warm-up + phase watch
+
+    private var speechEngineWatch: Task<Void, Never>?
+
+    /// Warm the selected engine and watch its model phase. Called at launch and again on every
+    /// engine switch (`SpeechEngines.onSelectionChange`), replacing the previous watch.
+    ///
+    /// **Warm-up.** So the first hotkey press or import never pays for loading models. Measured on
+    /// the 57-minute fixture with Parakeet: 174.4s cold against 42.4s warm, so the cold path is
+    /// ~132s of first-run download plus CoreML compile — far too long to sit behind a hotkey.
+    /// Fire-and-forget, and deliberately NOT gated on `needsOnboarding`: a returning user whose
+    /// cache was cleared needs it just as much, and `prepare` is idempotent and single-flighted, so
+    /// racing onboarding's own download yields one fetch rather than two. Failures are logged and
+    /// swallowed — the import path re-prepares and reports a real error there, where a user is
+    /// actually watching.
+    ///
+    /// **Watch.** Mirrors the phase into the two places that need it: the dictation gate (so the
+    /// hotkey can refuse a press instead of recording audio it cannot transcribe) and the menu bar
+    /// (so a first-run download is something the user can SEE). Polling rather than a stream:
+    /// `AsrModelStore` is deliberately Foundation-only and publishes no observation seam, and a
+    /// half-second tick against an in-process actor costs nothing next to the download it is
+    /// reporting on. It stops as soon as the models are installed.
+    private func startSpeechEngineWatch() {
+        speechEngineWatch?.cancel()
+        let engine = SpeechEngines.current
+
+        Task {
+            do {
+                try await engine.prepare()
+                Logger.log("App", "ASR models warm (\(engine.engineID))")
+                // Only users with a vocabulary pay the ~100 MB CTC download.
+                if !Vocabulary.shared.boostTerms.isEmpty {
+                    try? await VocabularyBooster.shared.prepare()
+                }
+            } catch {
+                Logger.log("App", "ASR warm-up failed (will retry at point of use): \(error)")
+            }
+        }
+
+        speechEngineWatch = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let phase = await engine.phase
+                guard let self, !Task.isCancelled else { return }
+                self.voiceModule.applyModelPhase(phase)
+                self.menuModel.asrPhase = phase
+                // Stage text ("file 2 of 4") rather than a percentage. The downloader logs each
+                // transition itself, so this loop only mirrors it to the UI — 1.1.0 wrote NOTHING on
+                // this path across a 470 MB fetch, which is why the hang was indistinguishable from a
+                // broken hotkey in the log.
+                self.menuModel.asrActivity = engine.activity
+                if case .installed = phase { break }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // Fall through rather than early-return so that (in the unlikely both-at-once case) each
         // pending piece of work gets its own confirmation before the app is allowed to quit.

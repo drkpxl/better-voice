@@ -3,7 +3,7 @@ import BetterVoiceCore
 
 /// Live transcript shown under the recording HUD while you talk.
 ///
-/// Re-transcribes the recording's trailing window with the same Parakeet engine every
+/// Re-transcribes the recording's trailing window with the selected engine every
 /// `interval`, rather than running a separate streaming model. Parakeet is fast enough that this
 /// is the cheap option — about 0.004 s per second of audio, so a 12 s window costs ~50 ms — and it
 /// means the preview needs no second download and shows exactly what the engine hears. FluidAudio's
@@ -30,6 +30,9 @@ final class LiveDictationPreview {
     func start(recorder: DictationRecorder) {
         stop()
         guard RuntimeConfig.shared.livePreviewEnabled else { return }
+        // Resolved once per dictation: the preview must keep using the engine the final pass will.
+        let engine = SpeechEngines.current
+        guard engine.supportsLivePreview else { return }
         loop = Task { [weak self] in
             var lastCount = 0
             while !Task.isCancelled {
@@ -43,7 +46,7 @@ final class LiveDictationPreview {
                 guard audio.duration >= Self.minimumSeconds else { continue }
                 lastCount = count
                 do {
-                    let transcript = try await ParakeetTranscriber.shared.transcribe(audio: audio, locale: RuntimeConfig.shared.speechLocale)
+                    let transcript = try await engine.transcribe(audio: audio, locale: RuntimeConfig.shared.speechLocale)
                     guard !Task.isCancelled else { return }
                     let text = Self.display(transcript.text)
                     if !text.isEmpty { self?.onText?(text) }

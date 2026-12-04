@@ -67,7 +67,7 @@ struct TranscribeAudioIntent: AppIntent {
         let url = try IntentFiles.materialize(file)
         defer { try? FileManager.default.removeItem(at: url) }
         let locale = await RuntimeConfig.shared.speechLocale
-        let transcript = try await ParakeetTranscriber.shared.transcribe(fileURL: url, locale: locale)
+        let transcript = try await SpeechEngines.current.transcribe(fileURL: url, locale: locale)
         return .result(value: transcript.text)
     }
 }

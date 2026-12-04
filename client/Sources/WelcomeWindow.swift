@@ -140,7 +140,7 @@ final class WelcomeViewModel {
     /// Start (or retry) the speech model download. Idempotent; progress shows via `asrPhase`.
     func prepareSpeechModel() {
         Task {
-            do { try await ParakeetTranscriber.shared.prepare() } catch {
+            do { try await SpeechEngines.current.prepare() } catch {
                 Logger.log("Welcome", "Speech model download failed: \(error)")
             }
         }
@@ -149,8 +149,9 @@ final class WelcomeViewModel {
     func refreshStatuses() {
         permissions.refresh()
         Task {
-            asrPhase = await ParakeetTranscriber.shared.phase
-            asrActivity = ParakeetTranscriber.shared.activity
+            let engine = SpeechEngines.current
+            asrPhase = await engine.phase
+            asrActivity = engine.activity
         }
 
         // The hotkey's active CGEventTap is gated by Accessibility and is created at launch; if

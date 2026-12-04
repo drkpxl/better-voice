@@ -103,6 +103,12 @@ final class RuntimeConfig {
         )
     }
 
+    /// The selected speech engine. Absent or unrecognized falls back to the default; written only
+    /// through `SpeechEngines.select`, which also releases the previous engine's models.
+    var speechEngine: SpeechEngineKind {
+        SpeechEngineKind.resolve(values["speech_engine"] as? String)
+    }
+
     /// `speechLanguage` as a `Locale`, for the transcriber's `locale:` parameter.
     var speechLocale: Locale? { speechLanguage.map { Locale(identifier: $0) } }
 

@@ -32,13 +32,16 @@ import BetterVoiceCore
 /// product, a `unload()` default written for "an engine whose models the system manages" that no
 /// longer existed, and an `init(transcriber:)` on `ImportPipeline` documented as "injectable so the
 /// bench can pin an engine" that the bench never used. All of it is gone; this is the engine.
-actor ParakeetTranscriber {
+actor ParakeetTranscriber: SpeechEngine {
 
     /// The process-wide instance. One, because it holds 470 MB of loaded models for the process
     /// lifetime -- constructing another would reload them.
     static let shared = ParakeetTranscriber()
 
-    nonisolated let engineID = "parakeet-tdt-v3"
+    nonisolated let engineID = SpeechEngineKind.parakeet.rawValue
+
+    /// ~0.004 s per second of audio: a 12 s preview window costs about 50 ms.
+    nonisolated let supportsLivePreview = true
 
     /// The variant the app is built around. Not a config key: Phase 0 eliminated every alternative on
     /// measured grounds, and exposing it would invite shipping an unmeasured one.
