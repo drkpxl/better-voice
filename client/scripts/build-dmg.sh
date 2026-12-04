@@ -162,6 +162,23 @@ if ! otool -l "$APP_MACOS/BetterVoice2" | grep -q "@executable_path/../Framework
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP_MACOS/BetterVoice2"
 fi
 
+# 3c) MLX's Metal shader library (the Whisper engines). `swift build` compiles it into
+#     mlx-swift_Cmlx.bundle next to the binary; MLX loads it from Contents/Resources at runtime and
+#     aborts ("Failed to load the default metallib") the first time Whisper runs if it is absent, so a
+#     missing bundle must stop the release here, not surface on a user's Mac. It is only produced when
+#     the Xcode Metal Toolchain component is installed. MUST precede codesign so the outer signature
+#     seals it.
+MLX_BUNDLE="$BIN_PATH/mlx-swift_Cmlx.bundle"
+if [ ! -f "$MLX_BUNDLE/Contents/Resources/default.metallib" ]; then
+    echo "ERROR: $MLX_BUNDLE/Contents/Resources/default.metallib not found."
+    echo "       Whisper would crash at runtime. Install the Metal Toolchain and rebuild:"
+    echo "         xcodebuild -downloadComponent MetalToolchain"
+    echo "         swift package clean && swift build -c release"
+    exit 1
+fi
+rm -rf "$APP_CONTENTS/Resources/mlx-swift_Cmlx.bundle"
+cp -R "$MLX_BUNDLE" "$APP_CONTENTS/Resources/"
+
 # 4) Codesign (inside-out: framework first — it contains embedded
 #    XPCServices/Autoupdate/Updater.app — then the main executable, then the outer app).
 #

@@ -289,6 +289,8 @@ actor ParakeetTranscriber: SpeechEngine {
         return Language(rawValue: code)
     }
 
+    nonisolated var supportedLanguages: [(code: String, name: String)] { Self.supportedLanguages }
+
     /// Display names for the languages the engine knows, sorted for a picker.
     nonisolated static var supportedLanguages: [(code: String, name: String)] {
         Language.allCases

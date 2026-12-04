@@ -73,12 +73,20 @@ struct ImmediateToggle: View {
 /// transcribed, not a draft the Save button should hold).
 struct SpeechLanguagePicker: View {
     @State private var code = RuntimeConfig.shared.speechLanguage ?? ""
+    /// The selected engine's language list, re-read on appear because the engine is chosen on another
+    /// tab (Parakeet covers European languages; Whisper about a hundred).
+    @State private var languages = SpeechEngines.current.supportedLanguages
+    @State private var isWhisper = SpeechEngines.selectedKind.isWhisper
 
     var body: some View {
         Picker(selection: $code) {
             Text(t("Automatic")).tag("")
             Divider()
-            ForEach(ParakeetTranscriber.supportedLanguages, id: \.code) { lang in
+            // A language chosen under another engine stays visible rather than leaving the picker blank.
+            if !code.isEmpty, !languages.contains(where: { $0.code == code }) {
+                Text(Locale.current.localizedString(forLanguageCode: code) ?? code).tag(code)
+            }
+            ForEach(languages, id: \.code) { lang in
                 Text(lang.name).tag(lang.code)
             }
         } label: {
@@ -87,7 +95,13 @@ struct SpeechLanguagePicker: View {
         .onChange(of: code) { _, newValue in
             RuntimeConfig.shared.updateTopLevel("speech_language", newValue.isEmpty ? nil : newValue)
         }
-        Text(t("Better Voice recognizes most European languages. Automatic works for most people; pick your language if short dictations come out in the wrong alphabet. Filler-word removal only runs for English."))
+        .onAppear {
+            languages = SpeechEngines.current.supportedLanguages
+            isWhisper = SpeechEngines.selectedKind.isWhisper
+        }
+        Text(isWhisper
+             ? t("Whisper recognizes about a hundred languages. Automatic uses your Mac's first language, because Whisper cannot detect one; pick the language you speak if you dictate in another. Filler-word removal only runs for English.")
+             : t("Better Voice recognizes most European languages. Automatic works for most people; pick your language if short dictations come out in the wrong alphabet. Filler-word removal only runs for English."))
             .font(.caption)
             .foregroundStyle(.secondary)
     }

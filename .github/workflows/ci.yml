@@ -23,6 +23,18 @@ jobs:
         with:
           xcode-version: "26.5"
 
+      # Whisper runs on MLX, whose Metal shaders are compiled by `swift build` itself. Since Xcode 26
+      # the Metal Toolchain is an optional component, and the runner images carry it only for some
+      # Xcode builds (actions/runner-images#13080, #14013), so install it when `metal` will not run.
+      # MLX's manifests also need Swift >= 6.3; Xcode 26.5 ships Swift 6.3.2 (xcodereleases.com).
+      - name: Ensure Metal Toolchain
+        run: |
+          if xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            echo "Metal Toolchain already installed"
+          else
+            xcodebuild -downloadComponent MetalToolchain
+          fi
+
       # Package.resolved is gitignored in this repo (see client/.gitignore),
       # so it can't be part of the cache key: key on Package.swift plus the
       # runner OS/Xcode pin instead.

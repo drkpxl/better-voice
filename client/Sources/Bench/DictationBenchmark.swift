@@ -6,7 +6,7 @@ import BetterVoiceCore
 /// without vocabulary boosting, so engine-side changes can be compared without a microphone.
 ///
 /// Usage:
-///   BetterVoice2 --bench-dictation <audio-file> [--pad 1.5] [--locale de] [--boost "Term,Other Term"]
+///   BetterVoice2 --bench-dictation <audio-file> [--engine whisper-large-v3-turbo] [--pad 1.5] [--locale de] [--boost "Term,Other Term"]
 ///
 /// `--pad` surrounds the audio with that many seconds of near-silence (a quiet noise floor, like a
 /// real room).
@@ -32,7 +32,7 @@ enum DictationBenchmark {
 
         do {
             let t0 = CFAbsoluteTimeGetCurrent()
-            let full = try await ParakeetTranscriber.shared.transcribe(audio: audio, locale: locale)
+            let full = try await SpeechEngines.current.transcribe(audio: audio, locale: locale)
             print(String(format: "full    (%4.0f ms): %@", (CFAbsoluteTimeGetCurrent() - t0) * 1000, full.text))
 
             if let list = value(args, "--boost") {
@@ -42,7 +42,7 @@ enum DictationBenchmark {
                 )
                 try await VocabularyBooster.shared.prepare()
                 let t3 = CFAbsoluteTimeGetCurrent()
-                let boosted = try await ParakeetTranscriber.shared.transcribe(audio: audio, locale: locale, boostTerms: terms)
+                let boosted = try await SpeechEngines.current.transcribe(audio: audio, locale: locale, boostTerms: terms)
                 print(String(format: "boosted (%4.0f ms incl. ASR): %@", (CFAbsoluteTimeGetCurrent() - t3) * 1000, boosted.text))
             }
         } catch {

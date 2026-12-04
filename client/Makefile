@@ -44,6 +44,18 @@ bundle: build
 	@# so swift build emits it next to the binary but does NOT embed it into the .app. Without it
 	@# the app fatal-errors on launch ("could not load resource bundle"). Must precede codesign.
 	@cp -R $(BIN_PATH)/$(APP_NAME)_$(APP_NAME).bundle $(APP_RESOURCES)/
+	@# MLX's Metal shader library (Whisper engines). `swift build` compiles it into this bundle next to
+	@# the binary; MLX looks for it in Contents/Resources at runtime and otherwise aborts the first time
+	@# Whisper runs ("Failed to load the default metallib"). Fail here rather than ship that. Needs the
+	@# Xcode Metal Toolchain component (xcodebuild -downloadComponent MetalToolchain) to have been built.
+	@test -f $(BIN_PATH)/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib || { \
+		echo "ERROR: $(BIN_PATH)/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib is missing."; \
+		echo "       Whisper would crash at runtime. Install the Metal Toolchain:"; \
+		echo "         xcodebuild -downloadComponent MetalToolchain"; \
+		echo "       then rebuild (swift package clean if the bundle is still absent)."; \
+		exit 1; }
+	@rm -rf $(APP_RESOURCES)/mlx-swift_Cmlx.bundle
+	@cp -R $(BIN_PATH)/mlx-swift_Cmlx.bundle $(APP_RESOURCES)/
 	@# Shortcuts/Spotlight actions (Sources/Intents): Xcode's metadata step, which swift build skips.
 	@./scripts/appintents-metadata.sh debug $(APP_RESOURCES)
 	@rm -rf $(APP_FRAMEWORKS)/Sparkle.framework

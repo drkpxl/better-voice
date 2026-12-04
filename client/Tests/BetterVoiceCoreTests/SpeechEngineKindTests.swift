@@ -18,4 +18,21 @@ final class SpeechEngineKindTests: XCTestCase {
     func testParakeetRawValueIsStable() {
         XCTAssertEqual(SpeechEngineKind.parakeet.rawValue, "parakeet-tdt-v3")
     }
+
+    /// Persisted too: every engine's raw value is a contract.
+    func testWhisperRawValuesAreStable() {
+        XCTAssertEqual(SpeechEngineKind.whisperLargeV3.rawValue, "whisper-large-v3")
+        XCTAssertEqual(SpeechEngineKind.whisperLargeV3Turbo.rawValue, "whisper-large-v3-turbo")
+    }
+
+    func testDisplayNames() {
+        XCTAssertEqual(SpeechEngineKind.whisperLargeV3.displayName, "Whisper large-v3")
+        XCTAssertEqual(SpeechEngineKind.whisperLargeV3Turbo.displayName, "Whisper large-v3 turbo")
+    }
+
+    func testParakeetStaysTheDefaultAndOnlyParakeetIsNotWhisper() {
+        XCTAssertEqual(SpeechEngineKind.default, .parakeet)
+        XCTAssertEqual(SpeechEngineKind.allCases.filter { !$0.isWhisper }, [.parakeet])
+        XCTAssertEqual(SpeechEngineKind.allCases.count, 3)
+    }
 }

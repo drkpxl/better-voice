@@ -12,7 +12,11 @@
 	       - com.apple.security.cs.disable-library-validation: not needed — Sparkle.framework
 	         and all embedded code are signed by the same Developer ID team.
 	       - com.apple.security.cs.allow-jit / allow-unsigned-executable-memory: not needed —
-	         FluidAudio runs via CoreML/ANE; no in-process JIT.
+	         FluidAudio runs via CoreML/ANE; no in-process JIT of native code. Whisper runs on MLX
+	         (Metal): it loads a precompiled shader library (mlx-swift_Cmlx.bundle in
+	         Contents/Resources); Metal shaders are compiled by the system, not JITed into this
+	         process (expected, not proven). NOT verified under the hardened runtime: if a notarized
+	         build ever fails when Whisper runs, check these entitlements and library validation first.
 	     Input Monitoring / Accessibility are TCC permissions, not entitlements. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
