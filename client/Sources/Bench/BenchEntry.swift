@@ -86,6 +86,11 @@ enum BenchEntry {
             return true
         }
 
+        // Meeting WAV writer round trip across capture sample layouts. See WavWriterCheck.
+        if args.contains("--bench-wavwriter") {
+            exit(WavWriterCheck.run() ? 0 : 1)
+        }
+
         // Editor edit/dirty/save chain sanity check, no GUI interaction needed.
         if args.contains("--bench-editor") {
             let harness = EditorBenchHarness()
