@@ -44,10 +44,14 @@ actor WhisperTranscriber: SpeechEngine {
     nonisolated var engineID: String { kind.rawValue }
     nonisolated var activity: String? { nil }
 
-    /// Measured on the development machine (M5 Max, 12 s window, model loaded, median of 8 passes
-    /// through `transcribe(audio:)` including conversion and loop guard): see `previewMeasurement`.
-    /// The preview re-runs every 600 ms and a pass blocks the actor the final transcription needs, so
-    /// a pass must be well under that interval.
+    /// Decided from a measurement of the preview's own 12 s window through `transcribe(audio:)` (48 kHz
+    /// Int16 stereo in, model loaded, median of 8 passes, release build, M5 Max, with other work
+    /// running on the machine at the time): **turbo 161 ms, large-v3 504 ms**. (An earlier, quieter
+    /// measurement by the spike gave 79 ms and 180 ms for 10 s.) The preview re-runs every 600 ms and
+    /// a pass occupies this actor, so the final transcription waits behind a pass in flight. Turbo
+    /// uses about a quarter of the interval and delays the final pass by at most ~160 ms: previewing.
+    /// Large-v3 would run almost back to back (84% of the interval) and could hold the final pass for
+    /// half a second: no preview.
     nonisolated var supportsLivePreview: Bool { Self.previewWindowSupported(kind) }
 
     nonisolated var supportedLanguages: [(code: String, name: String)] { Self.languages }
@@ -159,8 +163,12 @@ actor WhisperTranscriber: SpeechEngine {
     ) async throws -> Transcript {
         let model = try await loadedModel()
         defer { finishRun() }
+        let decodeStarted = CFAbsoluteTimeGetCurrent()
         let samples = try WhisperAudio.samples(fromFile: fileURL)
-        return try await transcribe(samples: samples, model: model, locale: locale, progress: progress)
+        let decodeSeconds = CFAbsoluteTimeGetCurrent() - decodeStarted
+        let transcript = try await transcribe(samples: samples, model: model, locale: locale, progress: progress)
+        lastReport.decodeSeconds = decodeSeconds
+        return transcript
     }
 
     /// The dictation path: an in-memory capture, no file. Runs the same pipeline as a file, which for
@@ -207,7 +215,9 @@ actor WhisperTranscriber: SpeechEngine {
         do {
             for (index, block) in blocks.enumerated() {
                 try Task.checkCancellation()
+                let blockStarted = CFAbsoluteTimeGetCurrent()
                 var blockSegments = try generate(model, samples, block, language: language)
+                report.blockSeconds.append(CFAbsoluteTimeGetCurrent() - blockStarted)
                 try Task.checkCancellation()
 
                 let repaired = repairLoops(in: blockSegments, model: model, samples: samples, language: language, report: &report)
@@ -275,7 +285,11 @@ actor WhisperTranscriber: SpeechEngine {
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             let start = (raw["start"] as? Double) ?? 0
             let end = (raw["end"] as? Double) ?? start
-            return TimedSegment(text: text, start: offset + start, end: offset + max(start, end))
+            // The last window is padded to 30 s, so Whisper can place a segment's end past the end
+            // of the audio; clamp to the block.
+            let blockEnd = offset + Double(range.count) / rate
+            let from = min(offset + start, blockEnd)
+            return TimedSegment(text: text, start: from, end: min(max(from, offset + end), blockEnd))
         }
         if result.isEmpty {
             // Nothing segmented. Take the text as one segment over the block rather than lose it.
@@ -349,8 +363,16 @@ actor WhisperTranscriber: SpeechEngine {
                 }
                 let clean = !inside.isEmpty && RepetitionLoopDetector.loopSpans(in: inside).isEmpty
                 if clean {
-                    replacement = inside
-                    event.outcome = .repaired(pad: pad, text: Self.excerpt(inside.map(\.text).joined(separator: " ")))
+                    // The loop may have started after the real words were already written (with
+                    // squeezed timestamps), in which case the re-run says them a second time.
+                    let before = result[max(0, span.indices.lowerBound - 8)..<span.indices.lowerBound]
+                        .map(\.text).joined(separator: " ")
+                    let deduped = RepetitionLoopDetector.droppingRepeatedLead(of: inside, after: before)
+                    if deduped.dropped > 0 {
+                        Logger.log("Whisper", "Loop re-run repeated \(deduped.dropped) sentence(s) already transcribed just before the span; dropped them")
+                    }
+                    replacement = deduped.kept
+                    event.outcome = .repaired(pad: pad, text: Self.excerpt(deduped.kept.map(\.text).joined(separator: " ")))
                     break
                 }
                 Logger.log("Whisper", "Loop re-run with \(pad) s padding \(Self.clock(clipStart))-\(Self.clock(clipEnd)) still loops or came back empty")
@@ -427,7 +449,7 @@ struct WhisperRunReport: Sendable {
 
         var outcomeText: String {
             switch outcome {
-            case .repaired(_, let text): return text
+            case .repaired(_, let text): return text.isEmpty ? "(span removed: the real words were already there)" : text
             case .keptOriginal: return "(original kept)"
             }
         }
@@ -441,6 +463,9 @@ struct WhisperRunReport: Sendable {
     var phrases = 0
     var wallSeconds: TimeInterval = 0
     var cancelled = false
+    /// Decoding the file to 16 kHz mono, and `generate` time per block (loop-guard re-runs excluded).
+    var decodeSeconds: TimeInterval = 0
+    var blockSeconds: [TimeInterval] = []
     var loopEvents: [LoopEvent] = []
     var droppedSilentTail: TimedSegment?
 }

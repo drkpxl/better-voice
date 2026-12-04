@@ -91,4 +91,33 @@ final class RepetitionLoopDetectorTests: XCTestCase {
         ]
         XCTAssertTrue(RepetitionLoopDetector.loopSpans(in: segments).isEmpty)
     }
+
+    // MARK: re-run seam
+
+    func testRerunSentencesAlreadyTranscribedJustBeforeAreDropped() {
+        let before = "Well, yes, it was right there. Let me see. Well, it was right there on Chester Avenue. I can't think of just what..."
+        let rerun = [TimedSegment(
+            text: "Yes, it was right there. Let me see. Well, it was right there on Chester Avenue. I can't think of just what...",
+            start: 591, end: 599.7
+        )]
+        let result = RepetitionLoopDetector.droppingRepeatedLead(of: rerun, after: before)
+        XCTAssertEqual(result.dropped, 4)
+        XCTAssertTrue(result.kept.isEmpty)
+    }
+
+    func testOnlyTheLeadingRepeatsAreDroppedAndNewSpeechIsKept() {
+        let before = "Do you recall its location? Well, yes, it was right there."
+        let rerun = [TimedSegment(text: "Well, yes, it was right there. And right across the street was the theatre.", start: 10, end: 20)]
+        let result = RepetitionLoopDetector.droppingRepeatedLead(of: rerun, after: before)
+        XCTAssertEqual(result.dropped, 1)
+        XCTAssertEqual(result.kept.map(\.text), ["And right across the street was the theatre."])
+        XCTAssertEqual(result.kept.first!.end, 20, accuracy: 1e-9)
+    }
+
+    func testShortSentencesAndUnrelatedTextAreNeverDropped() {
+        let rerun = [TimedSegment(text: "Yes. It was on Chester Avenue.", start: 0, end: 4)]
+        let result = RepetitionLoopDetector.droppingRepeatedLead(of: rerun, after: "Yes. Something else entirely was said here.")
+        XCTAssertEqual(result.dropped, 0)
+        XCTAssertEqual(result.kept.map(\.text), ["Yes.", "It was on Chester Avenue."])
+    }
 }

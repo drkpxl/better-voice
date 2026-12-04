@@ -14,6 +14,9 @@ import BetterVoiceCore
 ///       loop-guard events. `--block-seconds 100000` forces one block over the whole file, which
 ///       reproduces a whole-file decode (the condition under which turbo looped at ~2708 s).
 ///       `--cancel-after S` cancels the task S seconds in and reports how it ended.
+///   BetterVoice2 --bench-diarize <audio-file> --output intervals.json
+///       Dumps the offline diarizer's speaker intervals (engine-independent), to score engines' phrase
+///       timings against one speaker timeline.
 ///   BetterVoice2 --bench-latency <audio-file> [--engine ...] [--from 600] [--runs 5]
 ///       In-memory path: a 3/10/30 s clip and the 12 s live-preview window, each handed over as a
 ///       48 kHz Int16 stereo `CapturedAudio` (what the microphone produces), timed over several runs;
@@ -93,6 +96,7 @@ enum EngineBench {
         if let whisper {
             let r = await whisper.lastReport
             print("blocks: \(r.blocksDone)/\(r.blocks)   segments: \(r.segments)   language: \(r.language)")
+            print(String(format: "decode: %.2f s   generate per block (s): %@", r.decodeSeconds, r.blockSeconds.map { String(format: "%.1f", $0) }.joined(separator: " ")))
             if r.loopEvents.isEmpty { print("loop guard: no loops detected") }
             for e in r.loopEvents {
                 switch e.outcome {
@@ -116,11 +120,35 @@ enum EngineBench {
                 "engine": engine.engineID, "file": url.path, "wall_s": wall, "audio_s": audio,
                 "rtf": wall / max(audio, 0.001), "text": transcript.text,
                 "phrases": transcript.phrases.map { ["start": $0.start, "end": $0.end, "text": $0.text] as [String: Any] },
+                "words": transcript.words.map { ["start": $0.start, "end": $0.end, "text": $0.text] as [String: Any] },
             ]
             if let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]) {
                 try? data.write(to: URL(fileURLWithPath: out))
                 print("wrote \(out)")
             }
+        }
+    }
+
+    // MARK: - Diarization intervals
+
+    /// Dump the offline diarizer's speaker intervals for a file (engine-independent), so engines'
+    /// phrase timings can be scored against the same speaker timeline.
+    @MainActor
+    static func runDiarize() async {
+        let args = CommandLine.arguments
+        guard let idx = args.firstIndex(of: "--bench-diarize"), idx + 1 < args.count,
+              let out = value(args, "--output") else {
+            print("Usage: BetterVoice2 --bench-diarize <audio-file> --output intervals.json")
+            return
+        }
+        do {
+            let segments = try await OfflineDiarizerHost.shared.process(URL(fileURLWithPath: args[idx + 1])) { _, _ in }
+            let json = segments.map { ["speaker": $0.speakerId, "start": Double($0.startTimeSeconds), "end": Double($0.endTimeSeconds)] as [String: Any] }
+            let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: URL(fileURLWithPath: out))
+            print("wrote \(segments.count) intervals to \(out)")
+        } catch {
+            print("diarization failed: \(error)")
         }
     }
 

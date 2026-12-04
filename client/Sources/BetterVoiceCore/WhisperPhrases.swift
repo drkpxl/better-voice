@@ -8,16 +8,28 @@ import Foundation
 /// so a 10 s segment that straddles a speaker change would hand both speakers' words to one of them.
 /// To keep the unit small, a segment is cut at sentence-ending punctuation.
 ///
+/// A sentence that is still long (`maxPhraseSeconds`) is cut again, because Whisper does not always
+/// punctuate: on noisy speech it will write 25 seconds as one run-on with no full stop, and if that
+/// straddles a speaker change the whole run goes to whoever spoke more of it (measured on the
+/// two-speaker oral-history tape: one 24.6 s turbo segment put a speaker's first sentence under the
+/// other speaker). The cut prefers a comma, then a conjunction, then any space, nearest the even
+/// split.
+///
 /// **The inner boundaries are interpolated, not measured.** Whisper gives no word times, so the
-/// segment's measured span is shared out across its sentences in proportion to their character
-/// counts. A segment's own start and end are real; every cut between them is a guess that is right
-/// when speech rate is even and wrong by a second or two when it is not. `Transcript.words` stays
-/// empty for the same reason: nothing here may pretend to word-level timing.
+/// segment's measured span is shared out across its sentences (and long sentences across their
+/// pieces) in proportion to character counts. A segment's own start and end are real; every cut
+/// between them is a guess that is right when speech rate is even and wrong by a second or two when
+/// it is not. `Transcript.words` stays empty for the same reason: nothing here may pretend to
+/// word-level timing.
 public enum WhisperPhrases {
+
+    /// A sentence or run-on longer than this is cut into pieces of about this length. Typical
+    /// phrases from Parakeet's pause-based segmentation are 3-4 s with a 90th percentile near 7 s.
+    public static let maxPhraseSeconds: TimeInterval = 8
 
     /// Phrases for `segments`, in order, sentences within a segment contiguous and exactly covering
     /// the segment's span. Segments with no visible text are dropped.
-    public static func phrases(from segments: [TimedSegment]) -> [Phrase] {
+    public static func phrases(from segments: [TimedSegment], maxPhraseSeconds: TimeInterval = WhisperPhrases.maxPhraseSeconds) -> [Phrase] {
         var result: [Phrase] = []
         for segment in segments {
             let pieces = sentences(in: segment.text)
@@ -31,10 +43,68 @@ public enum WhisperPhrases {
                 consumed += piece.count
                 // The last piece ends exactly on the segment end: no float drift into the next one.
                 let to = consumed == total ? end : start + (end - start) * Double(consumed) / Double(total)
-                result.append(Phrase(text: piece, start: from, end: to))
+                result.append(contentsOf: cutIfLong(Phrase(text: piece, start: from, end: to), maxSeconds: maxPhraseSeconds))
             }
         }
         return result
+    }
+
+    // MARK: - Long sentences
+
+    /// Words before which a clause can start, used as second-choice cut points.
+    private static let clauseStarters: Set<String> = ["and", "but", "so", "then", "because", "which", "when", "while", "although", "though", "or"]
+
+    /// Cut `phrase` into pieces of about `maxSeconds`, or return it unchanged when it is shorter (or
+    /// has too few words to cut meaningfully).
+    static func cutIfLong(_ phrase: Phrase, maxSeconds: TimeInterval) -> [Phrase] {
+        let duration = phrase.end - phrase.start
+        guard maxSeconds > 0, duration > maxSeconds else { return [phrase] }
+        let chars = Array(phrase.text)
+        let parts = Int((duration / maxSeconds).rounded(.up))
+        guard parts >= 2, chars.count >= parts * 12 else { return [phrase] }
+
+        // Candidate cut positions: an index `i` means "the new piece starts at chars[i]".
+        var comma: [Int] = [], clause: [Int] = [], space: [Int] = []
+        for i in 1..<chars.count where chars[i] != " " && chars[i - 1] == " " {
+            var before = i - 2
+            while before >= 0, chars[before] == " " { before -= 1 }
+            if before >= 0, ",;:\u{2014}\u{2013}".contains(chars[before]) {
+                comma.append(i)
+            } else {
+                var end = i
+                while end < chars.count, chars[end].isLetter { end += 1 }
+                if clauseStarters.contains(String(chars[i..<end]).lowercased()) { clause.append(i) } else { space.append(i) }
+            }
+        }
+
+        let slice = Double(chars.count) / Double(parts)
+        let window = slice * 0.35
+        var cuts: [Int] = []
+        var lowest = 0
+        for k in 1..<parts {
+            let target = Int((slice * Double(k)).rounded())
+            func nearest(_ list: [Int]) -> Int? {
+                list.filter { $0 > lowest && abs($0 - target) <= Int(window) }.min { abs($0 - target) < abs($1 - target) }
+            }
+            guard let cut = nearest(comma) ?? nearest(clause) ?? nearest(space) else { continue }
+            cuts.append(cut)
+            lowest = cut
+        }
+        guard !cuts.isEmpty else { return [phrase] }
+
+        var pieces: [(String, Int, Int)] = []
+        var from = 0
+        for cut in cuts + [chars.count] {
+            let text = String(chars[from..<cut]).trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty { pieces.append((text, from, cut)) }
+            from = cut
+        }
+        let total = Double(chars.count)
+        return pieces.enumerated().map { index, piece in
+            let start = phrase.start + duration * Double(piece.1) / total
+            let end = index == pieces.count - 1 ? phrase.end : phrase.start + duration * Double(piece.2) / total
+            return Phrase(text: piece.0, start: start, end: end)
+        }
     }
 
     // MARK: - Sentences
