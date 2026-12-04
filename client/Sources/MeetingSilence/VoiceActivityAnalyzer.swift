@@ -37,7 +37,7 @@ actor VoiceActivityModel {
     }
 
     /// Await the load to completion. For the benchmark only; the app never waits on it.
-    func loadAndWait(baseDirectory: URL? = nil, computeUnits: MLComputeUnitsChoice = .default) async -> VadManager? {
+    func loadAndWait(baseDirectory: URL? = nil, computeUnits: MLComputeUnitsChoice = .cpuOnly) async -> VadManager? {
         if let manager { return manager }
         let result = await Self.load(baseDirectory: baseDirectory, computeUnits: computeUnits)
         finishLoading(result)
@@ -49,14 +49,17 @@ actor VoiceActivityModel {
         if let result { manager = result; lastFailure = nil } else { lastFailure = .now }
     }
 
-    enum MLComputeUnitsChoice { case `default`, cpuOnly }
+    /// CPU only, by default and in the app: measured at ~0.16% of one core against ~0.23% with the
+    /// Neural Engine allowed (`--bench-silence`), so there is nothing to gain from waking the ANE
+    /// for a model this small, and it stays out of the way of anything else that wants it.
+    enum MLComputeUnitsChoice { case cpuOnly, cpuAndNeuralEngine }
 
-    private static func load(baseDirectory: URL?, computeUnits: MLComputeUnitsChoice = .default) async -> VadManager? {
+    private static func load(baseDirectory: URL?, computeUnits: MLComputeUnitsChoice = .cpuOnly) async -> VadManager? {
         let started = Date()
         do {
             let config: VadConfig
             switch computeUnits {
-            case .default: config = VadConfig()
+            case .cpuAndNeuralEngine: config = VadConfig()
             case .cpuOnly: config = VadConfig(computeUnits: .cpuOnly)
             }
             let manager = try await VadManager(config: config, modelDirectory: baseDirectory ?? defaultBaseDirectory())

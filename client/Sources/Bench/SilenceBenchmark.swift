@@ -8,9 +8,16 @@ import BetterVoiceCore
 /// `VoiceActivityAnalyzer.analyze` (Silero via FluidAudio) → `MeetingSilenceMonitor` — on a
 /// synthetic clock, so a 3-minute meeting takes seconds, and prints what the detector saw.
 ///
+/// Inputs used for the numbers in the commit message (all Wikimedia Commons, public domain or CC0;
+/// convert to WAV with ffmpeg, e.g. `-c:a pcm_f32le`, keeping the native sample rate):
+///   speech: "Barack Obama inauguration speech 2009.ogg" (from 5:00), "State of the Union Address
+///           (January 25, 2011) Barack Obama (WhiteHouse.gov).ogg" (from 2:00) — US government works;
+///   typing: "Computer keyboard.ogg", "Laptop keyboard.ogg"; fan: "Table ventilator.ogg";
+///   music:  "Chopin - Waltz in A minor, B 150.ogg", "Minuet in G (Beethoven), piano.ogg".
+///
 /// Usage:
 ///   BetterVoice2 --bench-silence [--sys FILE[@LEAD[+DUR]]] [--mic FILE[@LEAD[+DUR]]]
-///                [--total SECONDS] [--fmt f32i|i16|f32p] [--cpu-only] [--model-dir DIR]
+///                [--total SECONDS] [--fmt f32i|i16|f32p] [--ane] [--model-dir DIR]
 ///                [--timeline] [--ref]
 ///
 /// - `FILE@LEAD+DUR`: the track is digital silence for LEAD seconds, then plays FILE (looped if
@@ -20,6 +27,7 @@ import BetterVoiceCore
 ///   delivers), interleaved Int16 (a Bluetooth mic), or planar Float32.
 /// - `--ref`: also compares the detector's per-frame probabilities, via the cheap in-app resampler,
 ///   against FluidAudio's own `AudioConverter` resample of the same file (first track only).
+/// - `--ane`: let CoreML use the Neural Engine too (the app uses CPU only).
 /// - `--model-dir`: where to cache the VAD model, instead of the app's real support directory.
 enum SilenceBenchmark {
 
@@ -98,7 +106,7 @@ enum SilenceBenchmark {
         let fmt = SampleFormat(rawValue: value("--fmt") ?? "f32i") ?? .f32i
         let sysSpec = spec(value("--sys")), micSpec = spec(value("--mic"))
         guard sysSpec != nil || micSpec != nil else {
-            print("Usage: BetterVoice2 --bench-silence [--sys FILE[@LEAD[+DUR]]] [--mic FILE[@LEAD[+DUR]]] [--total S] [--fmt f32i|i16|f32p] [--cpu-only] [--ref] [--timeline]")
+            print("Usage: BetterVoice2 --bench-silence [--sys FILE[@LEAD[+DUR]]] [--mic FILE[@LEAD[+DUR]]] [--total S] [--fmt f32i|i16|f32p] [--ane] [--ref] [--timeline]")
             return
         }
         guard let sysTrack = sysSpec.map({ Track(spec: $0, fmt: fmt) }) ?? .some(nil),
@@ -111,7 +119,7 @@ enum SilenceBenchmark {
         print("== model")
         let modelDir = value("--model-dir").map { URL(fileURLWithPath: $0, isDirectory: true) }
         let loadStart = Date()
-        let units: VoiceActivityModel.MLComputeUnitsChoice = args.contains("--cpu-only") ? .cpuOnly : .default
+        let units: VoiceActivityModel.MLComputeUnitsChoice = args.contains("--ane") ? .cpuAndNeuralEngine : .cpuOnly
         guard let manager = await VoiceActivityModel.shared.loadAndWait(baseDirectory: modelDir, computeUnits: units) else {
             print("Error: VAD model failed to load")
             return
