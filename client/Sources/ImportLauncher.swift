@@ -1,11 +1,10 @@
 import Foundation
 
 /// Cross-scene bridge so app-level menu commands (File ▸ New Import… / Open Audio File…) — and
-/// `MeetingCoordinator`'s Stop Meeting hand-off / gate-blocked path — can drive the main window's
-/// import wizard.
+/// `MeetingCoordinator`'s Stop Meeting hand-off — can drive the main window.
 ///
 /// SwiftUI `.commands` (and `MeetingCoordinator`, an `AppDelegate`-owned singleton independent of
-/// any window) live outside `MeetingsRootView`, so they can't call the view's `startImport(_:)`
+/// any window) live outside `MeetingsRootView`, so they can't call the host's `startImport(_:)`
 /// directly. Instead they store a pending request and bump `requestToken`; `MeetingsRootView`
 /// DRAINS the request via `consume()`.
 ///
@@ -25,18 +24,14 @@ final class ImportLauncher {
 
     /// What the main window should do next. Read-and-cleared by `consume()`.
     enum PendingRequest {
-        /// File ▸ New Import… / Open Audio File… / drag-in: pre-fill Step 1 with this file (nil =
-        /// empty New Import).
+        /// File ▸ New Import… / Open Audio File… / drag-in: pre-fill the file-choosing screen with
+        /// this file (nil = empty New Import).
         case importFile(URL?)
         /// `MeetingCoordinator`'s Stop Meeting hand-off: the two finished live-capture WAVs
         /// (system required, mic best-effort — nil when the mic was denied/failed/silent) — skip
-        /// Step 1 and go straight to
-        /// `ImportSession.beginLiveMeeting(micFileURL:systemFileURL:)`.
+        /// the file-choosing screen and go straight to
+        /// `MeetingSession.beginLiveMeeting(micFileURL:systemFileURL:)`.
         case liveMeeting(micFileURL: URL?, systemFileURL: URL)
-        /// `MeetingCoordinator`'s pre-record gate failed (Notes not set up / Automation not
-        /// granted): open a fresh session and run `begin()` so the wizard's `.blocked` step
-        /// renders its "why + how to fix" guidance instead of a blank Step 1.
-        case meetingBlocked
     }
 
     /// Bumped on each request; `MeetingsRootView` watches this to drain (in addition to draining
@@ -56,12 +51,6 @@ final class ImportLauncher {
     /// open-window-first ordering.
     func requestLiveMeeting(micFileURL: URL?, systemFileURL: URL) {
         pending = .liveMeeting(micFileURL: micFileURL, systemFileURL: systemFileURL)
-        requestToken += 1
-    }
-
-    /// `MeetingCoordinator`'s pre-record gate-failed path — surface the `.blocked` wizard step.
-    func requestMeetingBlocked() {
-        pending = .meetingBlocked
         requestToken += 1
     }
 

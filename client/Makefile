@@ -137,15 +137,15 @@ uninstall:
 	@echo ""
 	@echo "Uninstall complete!"
 	@echo ""
-	@echo "   User data is in the workspace folder you chose during setup; delete manually if needed."
+	@echo "   User data is in ~/Library/Application Support/BetterVoice2 (transcripts in Transcripts/); delete manually if needed."
 
 # View recent logs
 check-log:
 	@tail -30 $(LOG_FILE) 2>/dev/null || echo "  no log yet at $(LOG_FILE)"
 
-# Data is now in the user-chosen workspace folder (not a fixed path); this only shows the log dir
+# Data lives in ~/Library/Application Support/BetterVoice2; this only shows the log dir
 check-data:
 	@echo "=== Log dir $(LOG_DIR) ==="
 	@ls -lh $(LOG_FILE) 2>/dev/null || echo "  debug.log: not yet"
 	@echo "=== Data ==="
-	@echo "  Transcripts/summaries/speaker data is in the workspace folder you chose during setup."
+	@echo "  Transcripts, speaker data and vocabulary are in ~/Library/Application Support/BetterVoice2."

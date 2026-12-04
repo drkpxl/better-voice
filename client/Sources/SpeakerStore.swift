@@ -48,7 +48,7 @@ final class SpeakerStore {
         book.suggestNames(for: embeddings)
     }
 
-    /// Learn/refresh voice profiles from the names the user confirmed in the wrap-up panel.
+    /// Learn/refresh voice profiles from the names the user confirmed on the result screen.
     /// Only speakers present in BOTH `names` and `embeddings` are enrolled (an empty `names` map,
     /// e.g. the user pressed Skip, learns nothing). Persists immediately.
     func learn(names: [String: String], embeddings: [String: [Float]]) {

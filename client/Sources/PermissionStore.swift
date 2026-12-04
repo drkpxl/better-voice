@@ -36,7 +36,6 @@ final class PermissionStore {
 
     private(set) var accessibility = false
     private(set) var microphone = false
-    private(set) var automation = false
 
     init(probe: PermissionProbing = SystemPermissionProbe()) {
         self.probe = probe
@@ -49,7 +48,6 @@ final class PermissionStore {
         switch kind {
         case .accessibility:   return accessibility
         case .microphone:      return microphone
-        case .automation:      return automation
         case .systemAudio:     return false
         }
     }
@@ -62,12 +60,10 @@ final class PermissionStore {
     func refresh() -> Bool {
         let newAccess = probe.isGranted(.accessibility)
         let newMic    = probe.isGranted(.microphone)
-        let newAuto   = probe.isGranted(.automation)
 
         var changed = false
         if newAccess != accessibility { accessibility = newAccess; changed = true }
         if newMic    != microphone    { microphone    = newMic;    changed = true }
-        if newAuto   != automation    { automation    = newAuto;   changed = true }
         return changed
     }
 }

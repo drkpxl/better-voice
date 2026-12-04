@@ -6,8 +6,8 @@ import BetterVoiceCore
 /// First-launch onboarding root, shown by the `Window(id: WindowID.welcome)` scene.
 ///
 /// A paged wizard (`WizardStep`) — one idea per screen, Back/Continue navigation, a progress
-/// indicator — that introduces the app, requests the privacy permissions, and surfaces the
-/// model server, dictation hotkey, and Apple Notes destination. Shown automatically on first
+/// indicator — that introduces the app, requests the privacy permissions, shows the speech model
+/// download, and collects the user's name and vocabulary. Shown automatically on first
 /// launch (see AppDelegate / `RuntimeConfig.onboardingVersion`, routed via `WindowRouter`) and
 /// reachable anytime from the menu's "Welcome / Setup Guide". A fresh view model is built per
 /// appearance, matching the old per-`show()` singleton behavior.
@@ -37,55 +37,36 @@ struct WelcomeRootView: View {
 
 // MARK: - ViewModel
 
-// Commit-semantics rule: windows WITHOUT a Save button — Welcome (here) and the meeting wrap-up
-// panel — persist each field immediately (on submit / on choose); windows WITH a Save button —
-// Settings — batch edits and persist only on Save.
+// Commit-semantics rule: Welcome (here) persists each field immediately (on submit / on leaving
+// its step), like Settings, which applies changes as they are made.
 @Observable
 @MainActor
 final class WelcomeViewModel {
     /// Bump this when onboarding changes enough to re-show it to existing users.
     /// Compared against `RuntimeConfig.onboardingVersion` in AppDelegate.
-    /// v2: added the Apple Notes destination section (Phase 4).
-    /// v3: redesigned into a paged, one-idea-per-screen wizard + system-audio recording note.
-    /// v4: real backend picker (Apple/Ollama/OpenAI-compatible) replaces the Apple-locked model
-    /// step, dropped the redundant system-audio notice, added Your Name + Personal Context +
-    /// Vocabulary steps.
+    ///
+    /// Deliberately NOT bumped when the model-server, Personal Context and Apple Notes steps were
+    /// removed: people who already finished onboarding have nothing new to learn from it, and must
+    /// not be walked through it again because screens disappeared.
     static let currentOnboardingVersion = 4
 
     /// Live permission state comes from the `PermissionStore` (by default the shared single source
     /// of truth, same instance as the menu bar) — not bools mirrored into this VM. Onboarding reads
-    /// `permissions.accessibility` (hotkey + typing) and `.microphone`; Automation is just-in-time
-    /// at the meeting/import gates, not an onboarding step. Injectable so a preview/test can drive
-    /// the wizard with a fake-probe store instead of this machine's live TCC state.
+    /// `permissions.accessibility` (hotkey + typing) and `.microphone`; System Audio Recording is
+    /// just-in-time, the first time a meeting recording starts. Injectable so a preview/test can
+    /// drive the wizard with a fake-probe store instead of this machine's live TCC state.
     let permissions: PermissionStore
 
-    // Model server — provider is mutable so onboarding can offer the same backends as Settings.
-    // Both screens render `LLMProviderPicker`, so the list cannot diverge between them.
-    var provider: String
-    var endpoint: String
-    var model: String
-    var apiKey: String
-    var serverStatus: ModelServer.Status = ModelServer.shared.status
-    var isCheckingConnection = false
-
     /// The user's display name — prefilled from the Mac account name when the config has none —
-    /// used to label the user's own voice in transcripts/summaries instead of "You"
+    /// used to label the user's own voice in transcripts instead of "You"
     /// (`RuntimeConfig.userName`).
     var userName: String
-
-    /// Free text for the Personal Context step, prefilled with any existing
-    /// `personal-context.md` content. Optional/skippable — see `persistPersonalContext()`.
-    var personalContextText: String
 
     /// One term per line for the Vocabulary step, prefilled from the existing `vocabulary.md`
     /// terms. Optional/skippable — see `persistVocabulary()`.
     var vocabularyText: String
 
     var onComplete: (() -> Void)?
-
-    /// Ollama's own install page — the old GitHub-Pages help page never shipped, and the repo's
-    /// Pages site is retired (marketing site now lives at voice.baselinemakes.com).
-    static let ollamaHelpURL = URL(string: "https://ollama.com/download/mac")!
 
     var hotkeyDisplayName: String {
         HotKeyConfig.load(from: RuntimeConfig.shared.hotKeyConfig).displayName
@@ -98,26 +79,9 @@ final class WelcomeViewModel {
         HotKeyConfig.load(from: RuntimeConfig.shared.meetingHotKeyConfig, fallback: .meetingDefault).displayName
     }
 
-    var serverStatusText: String {
-        switch serverStatus {
-        case .connected: return t("Connected")
-        case .disconnected: return t("Not reachable")
-        case .unknown: return t("Unknown")
-        }
-    }
-
     init(permissions: PermissionStore = .shared) {
         self.permissions = permissions
-        let cfg = RuntimeConfig.shared
-        let server = cfg.summarizationServerConfig
-        provider = server.api
-        // Only Ollama gets the localhost default when blank; OpenAI-compatible and Apple leave it
-        // empty, so reopening onboarding on a saved OpenAI config doesn't wrongly prefill Ollama's.
-        endpoint = server.endpoint.isEmpty ? LLMProvider.defaultEndpoint(forTag: server.api) : server.endpoint
-        model = server.model.isEmpty ? OllamaBackend.defaultModel : server.model
-        apiKey = server.apiKey
-        userName = cfg.userName ?? NSFullUserName()
-        personalContextText = PersonalContext.load() ?? ""
+        userName = RuntimeConfig.shared.userName ?? NSFullUserName()
         vocabularyText = Vocabulary.shared.terms.joined(separator: "\n")
         refreshStatuses()
     }
@@ -186,43 +150,11 @@ final class WelcomeViewModel {
 
     func openSettings(for kind: PermissionKind) { PermissionManager.openSettings(for: kind) }
 
-    /// Writes the chosen provider/endpoint/model/API key into Summarization's connection config
-    /// (preserving its other keys).
-    ///
-    /// Used to write Dictation Polish's connection instead, mirroring into Summarization only on a
-    /// first-ever completion so that reopening onboarding couldn't clobber a deliberately-split
-    /// second provider. With cleanup gone there is one provider left, so there is nothing to split
-    /// and nothing to mirror -- this is now the same config Settings edits.
-    func persistServer() {
-        let cfg = RuntimeConfig.shared
-        var meeting = cfg.meetingConfig
-        var summ = meeting["summarization"] as? [String: Any] ?? [:]
-        var summServer = summ["server"] as? [String: Any] ?? [:]
-        summServer["api"] = provider
-        summServer["endpoint"] = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        summServer["model"] = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        summServer["api_key"] = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        summ["server"] = summServer
-        meeting["summarization"] = summ
-        cfg.updateSection("meeting", meeting)
-    }
-
     /// Persists the name field (trimmed; empty clears back to the "You" fallback). Called on
     /// `Return` in the field and again as a safety net in `complete()`.
     func persistUserName() {
         let trimmed = userName.trimmingCharacters(in: .whitespacesAndNewlines)
         RuntimeConfig.shared.updateTopLevel("user_name", trimmed.isEmpty ? nil : trimmed)
-    }
-
-    /// Writes the Personal Context step's text as-is (no template/headers — onboarding is a
-    /// quick free-text add, not the full structured editor reachable from Settings). Never
-    /// clobbers an existing file when left blank, so re-running onboarding (Setup Guide) can't
-    /// silently wipe out content added later.
-    func persistPersonalContext() {
-        let trimmed = personalContextText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        SupportDir.ensureExists()
-        try? trimmed.write(to: PersonalContext.fileURL, atomically: true, encoding: .utf8)
     }
 
     /// Splits the Vocabulary step's free text into one term per line — stripping a leading
@@ -243,23 +175,8 @@ final class WelcomeViewModel {
         Vocabulary.shared.addTerms(lines)
     }
 
-    /// Persists the entered values, then health-checks the endpoint so the status reflects them.
-    func testConnection() {
-        persistServer()
-        isCheckingConnection = true
-        Task {
-            await ModelServer.shared.checkHealth()
-            self.serverStatus = ModelServer.shared.status
-            self.isCheckingConnection = false
-        }
-    }
-
-    func openOllamaHelp() { NSWorkspace.shared.open(Self.ollamaHelpURL) }
-
     func complete() {
         persistUserName()
-        persistServer()
-        persistPersonalContext()
         persistVocabulary()
         RuntimeConfig.shared.updateTopLevel("onboarding_version", Self.currentOnboardingVersion)
         WindowRouter.shared.open(id: WindowID.main)
@@ -270,19 +187,16 @@ final class WelcomeViewModel {
 // MARK: - Wizard steps
 
 /// One screen per step, driving `WelcomeContentView`'s paged layout — order is the onboarding
-/// flow order, and `CaseIterable` powers the progress dots. Personal Context, Vocabulary, and
-/// Notes are all optional (see `WelcomeContentView.footer` / `WelcomeViewModel.complete()`):
-/// Continue always advances past them, and `complete()` persists whatever was entered as a
-/// safety net regardless of which step last called its own persist method.
+/// flow order, and `CaseIterable` powers the progress dots. Vocabulary is optional (see
+/// `WelcomeContentView.footer` / `WelcomeViewModel.complete()`): Continue always advances past it,
+/// and `complete()` persists whatever was entered as a safety net regardless of which step last
+/// called its own persist method.
 private enum WizardStep: Int, CaseIterable {
     case welcome
     case permAccessibility   // Accessibility — powers BOTH the global hotkey (active event tap) AND typing at the cursor
     case permMic             // Microphone
     case speechModel         // the ~470 MB Parakeet download, visible instead of silent
-    case model
-    case personalContext
     case vocabulary
-    case notes
     case done
 }
 
@@ -290,15 +204,9 @@ private enum WizardStep: Int, CaseIterable {
 
 struct WelcomeContentView: View {
     @Bindable var viewModel: WelcomeViewModel
-    @State private var showNotesPicker = false
     @State private var step: WizardStep = .welcome
 
     private let pollTimer = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
-
-    /// Return-chaining for the model server fields: Return in Endpoint moves focus to Model;
-    /// Return in Model persists and drops focus so the default Continue button can take Return.
-    private enum ServerField: Hashable { case endpoint, model }
-    @FocusState private var focusedServerField: ServerField?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -312,10 +220,7 @@ struct WelcomeContentView: View {
                 case .permAccessibility: permAccessibilityStep
                 case .permMic: permMicStep
                 case .speechModel: speechModelStep
-                case .model: modelStep
-                case .personalContext: personalContextStep
                 case .vocabulary: vocabularyStep
-                case .notes: notesStep
                 case .done: doneStep
                 }
             }
@@ -336,9 +241,6 @@ struct WelcomeContentView: View {
         .frame(width: WelcomeRootView.windowSize.width, height: WelcomeRootView.windowSize.height)
         .onAppear { viewModel.refreshStatuses() }
         .onReceive(pollTimer) { _ in viewModel.refreshStatuses() }
-        .sheet(isPresented: $showNotesPicker) {
-            NotesDestinationPickerView(onSaved: { viewModel.refreshStatuses() })
-        }
     }
 
     // MARK: Navigation chrome
@@ -374,10 +276,8 @@ struct WelcomeContentView: View {
     private func persistLeaving(_ leavingStep: WizardStep) {
         switch leavingStep {
         case .welcome: viewModel.persistUserName()
-        case .model: viewModel.persistServer()
-        case .personalContext: viewModel.persistPersonalContext()
         case .vocabulary: viewModel.persistVocabulary()
-        case .permAccessibility, .permMic, .speechModel, .notes, .done: break
+        case .permAccessibility, .permMic, .speechModel, .done: break
         }
     }
 
@@ -400,7 +300,7 @@ struct WelcomeContentView: View {
     private var welcomeStep: some View {
         stepScaffold(
             title: t("Welcome to Better Voice"),
-            subtitle: t("Dictate into any app with a hotkey, and turn meeting recordings into titled summaries saved to Apple Notes — everything runs locally on your Mac.")
+            subtitle: t("Dictate into any app with a hotkey, and turn meeting recordings into speaker-labelled transcripts you can copy or save — everything runs locally on your Mac.")
         ) {
             BrandWaveform(height: 56)
         } content: {
@@ -409,7 +309,7 @@ struct WelcomeContentView: View {
         }
     }
 
-    /// Labels the user's own voice in transcripts/summaries — falls back to "You" if left
+    /// Labels the user's own voice in transcripts — falls back to "You" if left
     /// blank. Prefilled from the Mac account name (`NSFullUserName()`) so most people never
     /// have to type anything here.
     private var nameField: some View {
@@ -486,120 +386,6 @@ struct WelcomeContentView: View {
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
     }
 
-    private var modelStep: some View {
-        stepScaffold(
-            title: t("Local model server"),
-            subtitle: t("Better Voice summarizes meetings using a local AI model. Ollama by default, or any OpenAI-compatible server (LM Studio, llama.cpp, mlx). The defaults work with a standard Ollama install on this Mac. Dictation itself needs no model.")
-        ) {
-            stepIcon("cpu")
-        } content: {
-            modelServerContent
-                .frame(maxWidth: 460)
-        }
-    }
-
-    @ViewBuilder
-    private var modelServerContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            LLMProviderPicker(selection: $viewModel.provider)
-                .onChange(of: viewModel.provider) { _, newValue in
-                    if newValue == "apple" {
-                        viewModel.model = FoundationModelsBackend.modelName
-                        viewModel.endpoint = ""
-                        // Keep the API key: leaving this step saves, and clearing it would delete it.
-                    } else {
-                        // Leaving Apple (or switching between Ollama/OpenAI-compatible): the old
-                        // model name belongs to a different provider, so it's never valid here —
-                        // clear it rather than leave a stale value.
-                        viewModel.model = ""
-                        if viewModel.endpoint.isEmpty {
-                            viewModel.endpoint = LLMProvider.defaultEndpoint(forTag: newValue)
-                        }
-                    }
-                }
-
-            if viewModel.provider == "apple" {
-                // Nothing to configure, so no connection to test — but the model can still be
-                // unavailable (Apple Intelligence off, ineligible Mac, still downloading), and
-                // that's worth saying here rather than at the first failed summary.
-                if let reason = FoundationModelsBackend.unavailableReason {
-                    Label(reason, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                } else {
-                    Text(t("Runs on-device — nothing to set up."))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(t("Endpoint")).font(.caption).foregroundStyle(.secondary)
-                    TextField("http://localhost:11434", text: $viewModel.endpoint)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focusedServerField, equals: .endpoint)
-                        .onSubmit { focusedServerField = .model }
-                }
-                if viewModel.provider == "openai" {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(t("API key")).font(.caption).foregroundStyle(.secondary)
-                        SecureField(t("API key (optional)"), text: $viewModel.apiKey)
-                            .textFieldStyle(.roundedBorder)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(t("Model")).font(.caption).foregroundStyle(.secondary)
-                    TextField(OllamaBackend.defaultModel, text: $viewModel.model)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($focusedServerField, equals: .model)
-                        .onSubmit {
-                            viewModel.persistServer()
-                            focusedServerField = nil
-                        }
-                }
-                HStack {
-                    Button(t("Test connection")) { viewModel.testConnection() }
-                        .disabled(viewModel.isCheckingConnection)
-                    Text(viewModel.serverStatusText)
-                        .font(.caption)
-                        .foregroundStyle(viewModel.serverStatus == .connected ? .green : .secondary)
-                    Spacer()
-                }
-                Button {
-                    viewModel.openOllamaHelp()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "questionmark.circle")
-                        Text(t("New to local models? Setup guide"))
-                    }
-                    .font(.caption)
-                }
-                .buttonStyle(.link)
-            }
-        }
-        .padding(.vertical, 2)
-    }
-
-    /// Optional at onboarding — skippable, so `complete()` / "Get Started" is never gated on it.
-    private var personalContextStep: some View {
-        stepScaffold(
-            title: t("Personal Context"),
-            subtitle: t("Tell Better Voice what you do — your role, the kinds of meetings you record, your industry. It uses this to write summaries that fit your world.")
-        ) {
-            stepIcon("person.text.rectangle")
-        } content: {
-            VStack(alignment: .leading, spacing: 8) {
-                freeformEditor(
-                    text: $viewModel.personalContextText,
-                    placeholder: t("e.g. \"I'm a product manager on the Payments team at Acme, working mostly with engineering and design.\"")
-                )
-                Text(t("Optional — skip and add this anytime in Settings."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: 460)
-        }
-    }
-
     /// Optional at onboarding — skippable, so `complete()` / "Get Started" is never gated on it.
     private var vocabularyStep: some View {
         stepScaffold(
@@ -621,8 +407,8 @@ struct WelcomeContentView: View {
         }
     }
 
-    /// Shared multi-line text editor for the Personal Context / Vocabulary steps — a plain
-    /// `TextEditor` with a lightweight placeholder overlay, since SwiftUI has no built-in one.
+    /// Multi-line text editor for the Vocabulary step — a plain `TextEditor` with a lightweight
+    /// placeholder overlay, since SwiftUI has no built-in one.
     private func freeformEditor(text: Binding<String>, placeholder: String) -> some View {
         ZStack(alignment: .topLeading) {
             if text.wrappedValue.isEmpty {
@@ -683,44 +469,6 @@ struct WelcomeContentView: View {
         }
     }
 
-    /// Optional at onboarding — dictation-only users can skip this entirely, so `complete()` /
-    /// "Get Started" is never gated on it (Continue advances past this step regardless of
-    /// Automation/destination state). The import wizard's own `.blocked` step catches an
-    /// unconfigured destination the first time someone tries to import a meeting.
-    private var notesStep: some View {
-        stepScaffold(
-            title: t("Apple Notes"),
-            subtitle: t("Meeting transcripts and summaries are saved to Apple Notes.")
-        ) {
-            stepIcon("note.text")
-        } content: {
-            VStack(spacing: 14) {
-                // Automation (control Apple Notes) and System Audio Recording are NOT requested
-                // here — they're just-in-time: the meeting/import gates (`MeetingCoordinator.
-                // startMeeting`, `ImportSession.gateNotesReady`) request Automation the first time
-                // it's needed, and macOS prompts for System Audio the first time a meeting records.
-                // Onboarding only lets the user pick a destination up front if they want to.
-                Text(t("Optional — dictation works without this. If you plan to import or record meetings, pick a destination now. Better Voice asks macOS for permission to control Apple Notes (and to capture system audio for recordings) the first time it needs them — not here. You can change this anytime in Settings."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                HStack {
-                    Text(notesDestinationSummary())
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(t("Choose...")) { showNotesPicker = true }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-            }
-            .frame(maxWidth: 460)
-        }
-    }
-
     private var doneStep: some View {
         stepScaffold(
             title: t("You're all set"),
@@ -763,12 +511,12 @@ struct WelcomeContentView: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 20) {
                 recapColumn(icon: "keyboard", title: t("Dictate"), detail: dictateRecapDetail)
-                recapColumn(icon: "square.and.arrow.down", title: t("Import a meeting"), detail: importRecapDetail)
+                recapColumn(icon: "square.and.arrow.down", title: t("Import a recording"), detail: importRecapDetail)
                 recapColumn(icon: "record.circle", title: t("Record a meeting"), detail: recordRecapDetail)
             }
             VStack(alignment: .leading, spacing: 20) {
                 recapColumn(icon: "keyboard", title: t("Dictate"), detail: dictateRecapDetail)
-                recapColumn(icon: "square.and.arrow.down", title: t("Import a meeting"), detail: importRecapDetail)
+                recapColumn(icon: "square.and.arrow.down", title: t("Import a recording"), detail: importRecapDetail)
                 recapColumn(icon: "record.circle", title: t("Record a meeting"), detail: recordRecapDetail)
             }
         }
@@ -779,7 +527,7 @@ struct WelcomeContentView: View {
     }
 
     private var importRecapDetail: String {
-        t("Drop in a recording, or paste a transcript.")
+        t("Drop in a recording to get a transcript you can copy or save.")
     }
 
     private var recordRecapDetail: String {

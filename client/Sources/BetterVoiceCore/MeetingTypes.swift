@@ -1,16 +1,13 @@
 import Foundation
 
-/// Meeting transcript segment. One per `SegmentBuffer` flush.
+/// Meeting transcript segment. One per `SegmentBuffer` flush, or one per speaker turn after
+/// diarization.
 ///
-/// `rawText` and `l2Kind` used to sit here, carrying the before/after of an LLM cleanup pass that
-/// ran between transcription and summarization. That stage is gone, so `rawText` always equalled
-/// `text` and `l2Kind` was always `.skipped` -- two fields whose only remaining function was to make
-/// a reader think a third stage still existed. Removing them was budgeted as a persisted-format
-/// migration; it was not one. `MeetingSegmentRecord` is written through `JSONLWriter.append`, which
-/// is `Encodable`-only, and nothing in the app or in `bench/` ever decodes those files, so old lines
-/// simply carry JSON keys that no reader looks for.
+/// `MeetingSegmentRecord` (the streamed history file) is written through `JSONLWriter.append`,
+/// which is `Encodable`-only, and nothing in the app or in `bench/` ever decodes those files, so
+/// the fields that used to carry a cleanup stage's before/after left no migration behind.
 ///
-/// - speakerName: assigned by the user in the wrap-up panel (session-level, not persisted)
+/// - speakerName: assigned by the user on the result screen (session-level, not persisted)
 public struct MeetingSegment: Sendable, Identifiable {
     public let id = UUID()
     public let text: String
@@ -60,11 +57,21 @@ public struct MeetingResult: Sendable {
     public let duration: TimeInterval
     public let audioPath: String?
     public let date: Date
+    /// Which speech engine produced the text (`Transcript.engineID`), so a transcript records where
+    /// it came from. Nil only for results built without a transcription, which no shipping path does.
+    public let engineID: String?
 
-    public init(segments: [MeetingSegment], duration: TimeInterval, audioPath: String?, date: Date = Date()) {
+    public init(
+        segments: [MeetingSegment],
+        duration: TimeInterval,
+        audioPath: String?,
+        date: Date = Date(),
+        engineID: String? = nil
+    ) {
         self.segments = segments
         self.duration = duration
         self.audioPath = audioPath
         self.date = date
+        self.engineID = engineID
     }
 }

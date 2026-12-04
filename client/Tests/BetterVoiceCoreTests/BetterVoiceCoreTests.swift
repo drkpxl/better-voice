@@ -25,74 +25,6 @@ final class BetterVoiceCoreTests: XCTestCase {
         )
     }
 
-    // MARK: - Prompt-template selection
-
-    func testResolveSummarizationPromptUsesBuiltinByDefault() {
-        let builtin: (MeetingType) -> String = { "builtin-\($0.configKey)" }
-        XCTAssertEqual(resolveSummarizationPrompt(type: .standup, overrides: [:], builtin: builtin), "builtin-standup")
-    }
-
-    func testResolveSummarizationPromptOverrideWins() {
-        let builtin: (MeetingType) -> String = { "builtin-\($0.configKey)" }
-        let overrides = ["one_on_one": "custom 1:1 prompt"]
-        XCTAssertEqual(resolveSummarizationPrompt(type: .oneOnOne, overrides: overrides, builtin: builtin), "custom 1:1 prompt")
-    }
-
-    func testResolveSummarizationPromptBlankOverrideFallsBack() {
-        let builtin: (MeetingType) -> String = { "builtin-\($0.configKey)" }
-        let overrides = ["general": "   "]
-        XCTAssertEqual(resolveSummarizationPrompt(type: .general, overrides: overrides, builtin: builtin), "builtin-general")
-    }
-
-    // MARK: - MeetingType
-
-    func testMeetingTypeFromConfigKey() {
-        XCTAssertEqual(MeetingType.from(configKey: "general"), .general)
-        XCTAssertEqual(MeetingType.from(configKey: "one_on_one"), .oneOnOne)
-        XCTAssertEqual(MeetingType.from(configKey: "standup"), .standup)
-        XCTAssertEqual(MeetingType.from(configKey: "  STANDUP "), .standup)
-        XCTAssertNil(MeetingType.from(configKey: "nonsense"))
-    }
-
-    // MARK: - Classification parsing
-
-    func testParseMeetingType() {
-        XCTAssertEqual(parseMeetingType(from: "This is a 1:1", default: .general), .oneOnOne)
-        XCTAssertEqual(parseMeetingType(from: "ONE ON ONE meeting", default: .general), .oneOnOne)
-        XCTAssertEqual(parseMeetingType(from: "Daily standup", default: .general), .standup)
-        XCTAssertEqual(parseMeetingType(from: "weekly status update", default: .general), .standup)
-        XCTAssertEqual(parseMeetingType(from: "General discussion", default: .standup), .general)
-        XCTAssertEqual(parseMeetingType(from: "asdfgh garbage", default: .general), .general)
-        XCTAssertEqual(parseMeetingType(from: "asdfgh garbage", default: .standup), .standup)
-    }
-
-    func testParseMeetingTypePrefersOneOnOneOverStatus() {
-        // A response mentioning both should resolve deterministically (1:1 checked first).
-        XCTAssertEqual(parseMeetingType(from: "a 1:1 status check", default: .general), .oneOnOne)
-    }
-
-    // MARK: - Ollama request building
-
-    func testMakeOllamaRequestBody() {
-        let body = makeOllamaRequestBody(
-            model: "qwen3:8b",
-            system: "sys",
-            prompt: "hello",
-            numCtx: 16384,
-            numPredict: 1024,
-            temperature: 0
-        )
-        XCTAssertEqual(body["model"] as? String, "qwen3:8b")
-        XCTAssertEqual(body["system"] as? String, "sys")
-        XCTAssertEqual(body["prompt"] as? String, "hello")
-        XCTAssertEqual(body["stream"] as? Bool, false)
-        XCTAssertEqual(body["think"] as? Bool, false, "thinking stays off (empties local summaries)")
-        let opts = try? XCTUnwrap(body["options"] as? [String: Any])
-        XCTAssertEqual(opts?["num_ctx"] as? Int, 16384)
-        XCTAssertEqual(opts?["num_predict"] as? Int, 1024)
-        XCTAssertEqual(opts?["temperature"] as? Double, 0)
-    }
-
     // MARK: - Speaker labeling
 
     func testResolveSpeakerLabel() {
@@ -292,102 +224,6 @@ final class BetterVoiceCoreTests: XCTestCase {
         XCTAssertEqual(merged.map(\.speakerId), [SpeakerIds.local, "1"])
     }
 
-    // MARK: - Transcript building
-
-    func testBuildSummarizationTranscript() {
-        let segs = [
-            seg("hello there", speaker: "1", name: "Steven"),
-            seg("hi steven", speaker: "2"),
-            seg("", speaker: "1"),
-        ]
-        let out = buildSummarizationTranscript(segments: segs, speakerPrefix: "Speaker")
-        XCTAssertEqual(out, "Steven: hello there\nSpeaker 2: hi steven")
-    }
-
-    // MARK: - Summary title extraction
-
-    func testParseSummaryTitleExtractsLeadingTitleLine() {
-        let raw = "TITLE: Q3 Roadmap Sync\n\n## Summary\nWe discussed the roadmap."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertEqual(title, "Q3 Roadmap Sync")
-        XCTAssertEqual(markdown, "## Summary\nWe discussed the roadmap.")
-    }
-
-    func testParseSummaryTitleIsCaseInsensitive() {
-        let raw = "title: Weekly Status\n\nBody text."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertEqual(title, "Weekly Status")
-        XCTAssertEqual(markdown, "Body text.")
-    }
-
-    func testParseSummaryTitleWithoutBlankLineAfter() {
-        let raw = "TITLE: Weekly Status\n## Summary\nBody."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertEqual(title, "Weekly Status")
-        XCTAssertEqual(markdown, "## Summary\nBody.")
-    }
-
-    func testParseSummaryTitleReturnsNilWhenNoTitleLine() {
-        let raw = "## Summary\nJust a normal summary, no title line."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertNil(title)
-        XCTAssertEqual(markdown, raw, "response is returned byte-identical when there's no title to extract")
-    }
-
-    func testParseSummaryTitleReturnsNilForEmptyTitleValue() {
-        let raw = "TITLE:\n\n## Summary\nBody."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertNil(title)
-        XCTAssertEqual(markdown, raw)
-    }
-
-    func testParseSummaryTitleHandlesLeadingBlankLines() {
-        let raw = "\n\nTITLE: Weekly Status\n\nBody text."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertEqual(title, "Weekly Status")
-        XCTAssertEqual(markdown, "Body text.")
-    }
-
-    func testParseSummaryTitleReturnsNilForEmptyResponse() {
-        let (title, markdown) = parseSummaryTitle(from: "")
-        XCTAssertNil(title)
-        XCTAssertEqual(markdown, "")
-    }
-
-    func testParseSummaryTitleStripsBoldWrappedMarker() {
-        let (title, markdown) = parseSummaryTitle(from: "**TITLE:** Q3 Roadmap Sync\n\nBody.")
-        XCTAssertEqual(title, "Q3 Roadmap Sync")
-        XCTAssertEqual(markdown, "Body.")
-    }
-
-    func testParseSummaryTitleStripsFullyBoldedTitleLine() {
-        let (title, markdown) = parseSummaryTitle(from: "**TITLE: Q3 Roadmap Sync**\n\nBody.")
-        XCTAssertEqual(title, "Q3 Roadmap Sync")
-        XCTAssertEqual(markdown, "Body.")
-    }
-
-    func testParseSummaryTitleStripsHeadingWrappedMarker() {
-        let (title, markdown) = parseSummaryTitle(from: "## TITLE: Q3 Roadmap Sync\n\nBody.")
-        XCTAssertEqual(title, "Q3 Roadmap Sync")
-        XCTAssertEqual(markdown, "Body.")
-    }
-
-    func testParseSummaryTitleTitleOnlyResponseYieldsEmptyMarkdown() {
-        // The client layer (summarizeWithTitle) treats an empty post-strip body as a
-        // summarization failure — this just pins the parser's contract for that case.
-        let (title, markdown) = parseSummaryTitle(from: "TITLE: Q3 Roadmap Sync")
-        XCTAssertEqual(title, "Q3 Roadmap Sync")
-        XCTAssertEqual(markdown, "")
-    }
-
-    func testParseSummaryTitleOnlyStripsOneBlankLineAfterTitle() {
-        // Blank lines *within* the body (beyond the single separator) are preserved verbatim.
-        let raw = "TITLE: Weekly Status\n\n\nFirst.\n\nSecond."
-        let (title, markdown) = parseSummaryTitle(from: raw)
-        XCTAssertEqual(title, "Weekly Status")
-        XCTAssertEqual(markdown, "\nFirst.\n\nSecond.")
-    }
-
     // MARK: - Markdown rendering
 
     func testRenderTranscriptMarkdownGroupsBySpeaker() {
@@ -414,26 +250,16 @@ final class BetterVoiceCoreTests: XCTestCase {
         XCTAssertEqual(md.components(separatedBy: "### Steven").count - 1, 1)
     }
 
-    func testRenderTranscriptUsesUnknownLabel() {
+    func testRenderTranscriptUsesUnknownLabelForUnlabeledTurnsAmongLabeledOnes() {
         let md = MeetingMarkdown.renderTranscript(
             title: "T",
             metadataLines: [],
-            segments: [seg("x", speaker: nil)],
+            segments: [seg("x", speaker: "1", start: 0), seg("y", speaker: nil, start: 5)],
             speakerPrefix: "Speaker",
             unknownLabel: "Unknown"
         )
+        XCTAssertTrue(md.contains("### Speaker 1"))
         XCTAssertTrue(md.contains("### Unknown"))
-    }
-
-    func testRenderSummaryMarkdown() {
-        let md = MeetingMarkdown.renderSummary(
-            title: "Meeting Summary",
-            metadataLines: ["Type: 1:1", "Date: 2026-06-30"],
-            summary: "  Key points discussed.\n"
-        )
-        XCTAssertTrue(md.hasPrefix("# Meeting Summary\n"))
-        XCTAssertTrue(md.contains("- Type: 1:1"))
-        XCTAssertTrue(md.contains("Key points discussed."))
     }
 
     // MARK: - Waveform math

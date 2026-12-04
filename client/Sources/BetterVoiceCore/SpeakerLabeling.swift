@@ -128,7 +128,7 @@ public func sampleQuotes(_ segments: [MeetingSegment], perSpeaker: Int = 3, maxL
 /// `SpeakerIds.local` here (overwriting whatever `speakerId` it already carries — always nil for
 /// `.single`-mode output, but making the contract explicit regardless of caller), so every
 /// existing "local speaker" codepath (`resolveSpeakerLabel`'s local-label special case, the
-/// naming step's `!= SpeakerIds.local` filter, `speakerEmbeddings`'s matching filter) picks it up
+/// speaker-naming list's `!= SpeakerIds.local` filter, `speakerEmbeddings`'s matching filter) picks it up
 /// for free with zero further plumbing — the local user shows up already labeled with their
 /// configured name, never as an unnamed speaker to confirm.
 ///

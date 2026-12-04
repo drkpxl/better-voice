@@ -19,7 +19,7 @@ enum BetterVoice2Main {
 }
 
 /// SwiftUI app: `MenuBarExtra` replaces the old NSStatusItem, and windows are `Window` scenes —
-/// the import wizard (main window), onboarding, hotkeys, the two text-file editors, and Settings.
+/// the meeting window (main), onboarding, hotkeys, the vocabulary editor, and Settings.
 struct BetterVoice2App: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
@@ -34,18 +34,18 @@ struct BetterVoice2App: App {
             MenuBarLabel(model: appDelegate.menuModel, meetingCoordinator: appDelegate.meetingCoordinator)
         }
 
-        // The main Dock window: hosts the import wizard (Apple Notes is the only meeting store —
-        // there's no in-app library to browse). Launch is controlled explicitly by AppDelegate
-        // (gated on onboarding), so suppress the default auto-open + restoration like the other
-        // windows.
+        // The main Dock window: choose a file, watch it process, read and copy/save the transcript.
+        // There's no in-app library to browse — each transcript is also kept in the Transcripts
+        // folder. Launch is controlled explicitly by AppDelegate (gated on onboarding), so suppress
+        // the default auto-open + restoration like the other windows.
         Window(t("Better Voice"), id: WindowID.main) {
             MeetingsRootView()
         }
         .defaultSize(width: 960, height: 600)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
-        // File-menu commands drive the main window's import wizard via ImportLauncher: open (or
-        // focus) the main window, then bump the launcher token that MeetingsRootView observes.
+        // File-menu commands drive the main window via ImportLauncher: open (or focus) the main
+        // window, then bump the launcher token that MeetingsRootView observes.
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button(t("New Import…")) {
@@ -87,15 +87,8 @@ struct BetterVoice2App: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
-        // Freeform-text editors for the two markdown files in the support dir. Opened on demand
-        // from Settings / onboarding via WindowRouter; suppressed + non-restoring like the rest.
-        Window(t("Personal Context"), id: WindowID.personalContext) {
-            PersonalContextRootView()
-        }
-        .windowResizability(.contentSize)
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
-
+        // Vocabulary editor. Opened on demand from Settings via WindowRouter; suppressed +
+        // non-restoring like the rest.
         Window(t("Vocabulary"), id: WindowID.vocabulary) {
             VocabularyRootView()
         }
@@ -138,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
 
         // The support directory is fixed (no user choice, no onboarding step) — just make sure
-        // it exists before anything (SpeakerStore, Vocabulary, PersonalContext, MeetingHistory)
+        // it exists before anything (SpeakerStore, Vocabulary, MeetingHistory)
         // does its first file I/O.
         SupportDir.ensureExists()
 
@@ -151,9 +144,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // launch), and pre-consumed Input Monitoring's one-shot dialog so onboarding's "Grant" fell
         // through to an empty ("No Items") pane. Now permissions are granted either in onboarding
         // (sequentially, one prompt at a time) or just-in-time at the point of use — dictation
-        // requests the mic (VoiceModule), meetings request Automation / System Audio — while the
-        // menu bar shows a live ⚠ for anything missing.
-        Logger.log("App", "Permissions at launch — accessibility: \(permissionStore.accessibility), microphone: \(permissionStore.microphone), automation: \(permissionStore.automation)")
+        // requests the mic (VoiceModule), meetings ask for System Audio — while the menu bar shows
+        // a live ⚠ for anything missing.
+        Logger.log("App", "Permissions at launch — accessibility: \(permissionStore.accessibility), microphone: \(permissionStore.microphone)")
 
         // The ONE launch prompt kept, for returning users only: Accessibility. It's the sole
         // permission with no just-in-time path — without it the hotkey tap can't even be created,
@@ -168,12 +161,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // menu bar; re-run whenever the engine is switched in Settings.
         startSpeechEngineWatch()
         SpeechEngines.onSelectionChange = { [weak self] in self?.startSpeechEngineWatch() }
-
-        // menu-bar icon tracks the server connection
-        ModelServer.shared.onStatusChange = { [weak self] status in
-            self?.menuModel.serverStatus = status
-        }
-        ModelServer.shared.startHealthCheck()
 
         // wire up the voice module
         voiceModule.onStateChange = { [weak self] state in
@@ -251,7 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.meetingCoordinator.toggleMeeting()
         }
         GlobalHotKey.shared.start()
-        ImportNotifications.installDelegate()
+        MeetingNotifications.installDelegate()
 
         // Keep the shared permission store live and self-heal the hotkey tap: when the app
         // reactivates (e.g. the user just granted Accessibility in System Settings), re-query
@@ -280,7 +267,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         Logger.log("App", "App launched")
-        Logger.log("App", "Summarization provider: \(config.summarizationServerConfig.api)")
 
         // Gate the main window on onboarding: show Welcome (and NOT the main window) when
         // onboarding_version is stale relative to the current onboarding. Otherwise open the
@@ -309,12 +295,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// Guards ⌘Q / the menu-bar Quit against silently destroying in-flight work:
-    /// - An import still running, or finished but not saved to Notes (`ImportHost`'s session).
-    ///   Closing the window is harmless (the import carries on in the background); quitting is not.
-    /// - The Notes destination picker mid-`save()` (`NotesDestinationPickerViewModel.
-    ///   activePicker`): a `createFolder` may have reached Notes with the config write still
-    ///   pending; quitting then orphans the new folder, so confirm first.
     // MARK: - Speech engine warm-up + phase watch
 
     private var speechEngineWatch: Task<Void, Never>?
@@ -371,28 +351,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Guards ⌘Q / the menu-bar Quit against silently destroying in-flight work: a meeting
+    /// recording in progress, and a recording still being processed. Closing the window is
+    /// harmless (processing carries on in the background); quitting is not. A finished transcript
+    /// needs no guard: it is already in the Transcripts folder.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Fall through rather than early-return so that (in the unlikely both-at-once case) each
-        // pending piece of work gets its own confirmation before the app is allowed to quit.
-        if NotesDestinationPickerViewModel.activePicker?.isSaving == true,
-           !confirmQuitDuringNotesSetupSave() {
-            return .terminateCancel
-        }
-        // A meeting recording in progress happens BEFORE any ImportSession step change (there's
-        // no session yet — the WAV isn't handed off until Stop), so `ImportHost`'s session
-        // below never sees it; this is its own guard.
+        // A meeting recording in progress happens BEFORE any session exists (the WAVs aren't
+        // handed off until Stop), so `MeetingHost`'s session below never sees it; this is its
+        // own guard.
         if meetingCoordinator.isActive, !confirmQuitDuringMeetingRecording() {
             return .terminateCancel
         }
-        return confirmQuitWithImport(ImportHost.shared.session) ? .terminateNow : .terminateCancel
+        return confirmQuitDuringProcessing(MeetingHost.shared.session) ? .terminateNow : .terminateCancel
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         // Quitting mid-recording is already confirmed by this point (applicationShouldTerminate)
         // — tear down any live Core Audio tap/aggregate device so it doesn't leak past exit.
         meetingCoordinator.forceStopForQuit()
+        // Settle a finished transcript: write any name edits still waiting on the debounce.
+        MeetingHost.shared.session.prepareToClose()
         GlobalHotKey.shared.stop()
-        ModelServer.shared.stopHealthCheck()
         Logger.log("App", "App terminated")
     }
 }

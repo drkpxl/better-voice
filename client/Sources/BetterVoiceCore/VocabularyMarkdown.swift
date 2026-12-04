@@ -9,9 +9,8 @@ import Foundation
 ///   ## Replacements
 ///   - fluid audio -> FluidAudio
 ///
-/// Same spirit as `personal-context.md`: no JSON, free to hand-edit. Unlike personal context
-/// this file has structure the app must read (terms vs. replacements), so it's heading +
-/// bullet based rather than pure free text.
+/// No JSON, free to hand-edit: the file has structure the app must read (terms vs.
+/// replacements), so it's heading + bullet based rather than pure free text.
 
 /// Parse the Terms/Replacements sections. Section matching is case-insensitive on the
 /// heading text; bullets are `- ` lines; a replacement bullet needs `->` or `→` with a
@@ -61,12 +60,11 @@ public func renderVocabularyMarkdown(terms: [String], replacements: [VocabularyR
     var md = """
     # Vocabulary
 
-    Exact spellings and text replacements for dictation and meeting transcripts. Complements
-    personal-context.md: that file carries meaning, this one carries spellings. Edit freely —
+    Exact spellings and text replacements for dictation and meeting transcripts. Edit freely —
     changes apply as soon as you save.
 
     ## Terms
-    Correct spellings (names, products, acronyms) the AI should prefer, one per line. Matched
+    Correct spellings (names, products, acronyms) to prefer, one per line. Matched
     case-insensitively at word boundaries; near-matches are normalized to the exact casing here.
 
     """

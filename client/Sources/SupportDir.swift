@@ -1,14 +1,14 @@
 import Foundation
 
-/// The fixed, hidden Application Support directory that holds Better Voice's small support
-/// files: `speakers.json` (cross-meeting voice fingerprint book), `vocabulary.md` and
-/// `personal-context.md` (user-edited markdown), and `meeting-history.jsonl` (per-segment
-/// streaming durability).
+/// The fixed Application Support directory that holds Better Voice's support files:
+/// `speakers.json` (cross-meeting voice fingerprint book), `vocabulary.md` (user-edited),
+/// `meeting-history.jsonl` (per-segment streaming durability), the `LiveMeetings/` recordings, and
+/// `Transcripts/`, where every finished transcript is kept as a Markdown file.
 ///
-/// Meetings themselves live in Apple Notes (see `NotesScript`/`NotesHTML`) — there is nothing
-/// left for the user to point at, so unlike the old `Workspace` (a user-chosen, Finder-visible
-/// folder picked during onboarding) this root is simply fixed at
-/// `~/Library/Application Support/BetterVoice2/`, auto-created, and never shown to the user.
+/// Unlike the old `Workspace` (a user-chosen folder picked during onboarding) this root is simply
+/// fixed at `~/Library/Application Support/BetterVoice2/` and auto-created. Only `Transcripts/` is
+/// something the user is pointed at (Settings > General > Open Transcripts Folder, and the result
+/// screen).
 ///
 /// Static accessors (mirroring the members `Workspace` used to expose, so dependents barely
 /// changed when this replaced it) resolve against `url`. Tests and the `--bench-meeting` CLI call
@@ -50,21 +50,36 @@ enum SupportDir {
 
     enum FileName {
         static let vocabulary      = "vocabulary.md"
-        static let personalContext = "personal-context.md"
         static let speakers        = "speakers.json"
         static let meetingHistory  = "meeting-history.jsonl"
+        static let transcripts     = "Transcripts"
     }
 
     static var vocabularyURL: URL      { url.appendingPathComponent(FileName.vocabulary) }
-    static var personalContextURL: URL { url.appendingPathComponent(FileName.personalContext) }
     static var speakersURL: URL        { url.appendingPathComponent(FileName.speakers) }
     static var meetingHistoryURL: URL  { url.appendingPathComponent(FileName.meetingHistory) }
+
+    /// Where every finished transcript is written, so closing the window or quitting can't lose one.
+    static var transcriptsURL: URL     { url.appendingPathComponent(FileName.transcripts, isDirectory: true) }
+
+    /// `transcriptsURL`, created if needed. Not created at launch: a user who never makes a
+    /// transcript never gets an empty folder.
+    @discardableResult
+    static func ensureTranscriptsExists() -> URL {
+        let dir = transcriptsURL
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            Logger.log("SupportDir", "FAILED to create transcripts directory at \(dir.path): \(error)")
+        }
+        return dir
+    }
 
     // MARK: - Initialization
 
     /// Create the support directory if it doesn't already exist. Called once at app launch (see
     /// `AppDelegate.applicationDidFinishLaunching`) so it's always present before any dependent
-    /// (SpeakerStore, Vocabulary, PersonalContext, MeetingHistory) does its first file I/O, and
+    /// (SpeakerStore, Vocabulary, MeetingHistory) does its first file I/O, and
     /// by `configure(root:)` for tests/BENCH.
     static func ensureExists() {
         let fm = FileManager.default
@@ -73,8 +88,8 @@ enum SupportDir {
             try fm.createDirectory(at: url, withIntermediateDirectories: true)
         } catch {
             // Every dependent store degrades gracefully on write failure, so this is the one
-            // place a broken support dir is visible at all — vocabulary/personal-context/speaker
-            // persistence silently stops working without it.
+            // place a broken support dir is visible at all — vocabulary and speaker persistence
+            // silently stops working without it.
             Logger.log("SupportDir", "FAILED to create support directory at \(url.path): \(error)")
         }
     }

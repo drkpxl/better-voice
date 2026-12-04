@@ -16,14 +16,11 @@
 "Model: %@" = "Model: %@";
 "Set Hotkeys…" = "Set Hotkeys…";
 
-/* --- Meeting transcript panel --- */
+/* --- Meeting transcript --- */
 "Speaker" = "Speaker";
 
-/* --- Meeting export (Markdown) --- */
+/* --- Transcript Markdown --- */
 "Unknown" = "Unknown";
-"%dh %dm %ds" = "%dh %dm %ds";
-"%dm %ds" = "%dm %ds";
-"yyyy-MM-dd HH:mm" = "yyyy-MM-dd HH:mm";
 
 /* --- Hotkey settings window (two bindings: dictation + meeting) --- */
 "Better Voice Set Hotkey" = "Better Voice Set Hotkey";
@@ -40,48 +37,22 @@
 "Dictation hotkey" = "Dictation hotkey";
 "Meeting hotkey" = "Meeting hotkey";
 
-/* --- Voice fingerprinting (wrap-up panel) --- */
+/* --- Voice fingerprinting (result screen) --- */
 "Recognized from a previous meeting — edit if this is wrong." = "Recognized from a previous meeting — edit if this is wrong.";
 
-/* --- Your name (Settings > Meetings) --- */
+/* --- Settings --- */
 "Meetings" = "Meetings";
 "Your name" = "Your name";
-"Appears as the speaker label for your own voice in transcripts and summaries. Leave blank to use \"You\"." = "Appears as the speaker label for your own voice in transcripts and summaries. Leave blank to use \"You\".";
 
-/* --- Model server presets + de-Ollama'd copy (Settings / Welcome) --- */
-"Local model server" = "Local model server";
-"Better Voice summarizes meetings using a local AI model. Ollama by default, or any OpenAI-compatible server (LM Studio, llama.cpp, mlx). The defaults work with a standard Ollama install on this Mac. Dictation itself needs no model." = "Better Voice summarizes meetings using a local AI model. Ollama by default, or any OpenAI-compatible server (LM Studio, llama.cpp, mlx). The defaults work with a standard Ollama install on this Mac. Dictation itself needs no model.";
-"New to local models? Setup guide" = "New to local models? Setup guide";
-
-/* --- Field cleanup (Settings) --- */
-"Minimum is 1024 — smaller values are raised when saved." = "Minimum is 1024 — smaller values are raised when saved.";
-
-/* --- Apple on-device backend (Settings / Welcome) --- */
-"Apple on-device" = "Apple on-device";
-"Uses Apple Intelligence on this Mac — nothing to install. Requires Apple Intelligence to be enabled in System Settings." = "Uses Apple Intelligence on this Mac — nothing to install. Requires Apple Intelligence to be enabled in System Settings.";
-
-/* --- Provider picker (Settings / Welcome) --- */
-"Provider" = "Provider";
-"OpenAI-compatible" = "OpenAI-compatible";
-"API key" = "API key";
-"API key (optional)" = "API key (optional)";
-
-/* --- Custom vocabulary (Settings > Data) --- */
+/* --- Custom vocabulary (Settings) --- */
 "Edit Vocabulary..." = "Edit Vocabulary...";
 "Import Vocabulary CSV..." = "Import Vocabulary CSV...";
 "Vocabulary import" = "Vocabulary import";
 "Imported %lld replacements from %@." = "Imported %lld replacements from %@.";
 "No \"from,to\" rows found in %@." = "No \"from,to\" rows found in %@.";
 
-/* --- Shared folder picker (Settings / Welcome / Meetings) --- */
-"Choose..." = "Choose...";
-
-/* --- In-app text file editor (Personal Context window) --- */
-"Personal Context" = "Personal Context";
+/* --- Vocabulary window --- */
 "Vocabulary" = "Vocabulary";
-"Could not read this file." = "Could not read this file.";
-"Edited" = "Edited";
-"Saved" = "Saved";
 
 /* --- Structured vocabulary form (Vocabulary window) --- */
 "Preferred spellings" = "Preferred spellings";
@@ -95,53 +66,9 @@
 "Add fix" = "Add fix";
 "Remove" = "Remove";
 
-/* --- Notes-only import wizard (completion / blocked / rescue screens) --- */
-"Apple Notes isn't set up yet. Choose an Apple Notes account and folders in Settings before importing." = "Apple Notes isn't set up yet. Choose an Apple Notes account and folders in Settings before importing.";
-"Better Voice needs permission to control Apple Notes. Grant Automation access in System Settings, then try again." = "Better Voice needs permission to control Apple Notes. Grant Automation access in System Settings, then try again.";
-"Added to Notes — opened the summary." = "Added to Notes — opened the summary.";
-"Added to Notes — opened the transcript." = "Added to Notes — opened the transcript.";
-"Show in Notes" = "Show in Notes";
-"The summary couldn't be generated (model server unreachable?). Your transcript was still saved." = "The summary couldn't be generated (model server unreachable?). Your transcript was still saved.";
-"Apple Notes isn't ready" = "Apple Notes isn't ready";
-"Open Notes setup" = "Open Notes setup";
-"Open Automation Settings" = "Open Automation Settings";
-"Try Again" = "Try Again";
-"Couldn't save to Apple Notes" = "Couldn't save to Apple Notes";
-"Your transcript and summary are kept — nothing was lost. Try again, or copy them out." = "Your transcript and summary are kept — nothing was lost. Try again, or copy them out.";
-"Copy transcript" = "Copy transcript";
-"Copy summary" = "Copy summary";
-"Your summary couldn't be saved to Notes — the transcript was. If this keeps happening, check your Notes setup in Settings." = "Your summary couldn't be saved to Notes — the transcript was. If this keeps happening, check your Notes setup in Settings.";
-"Saving to Apple Notes…" = "Saving to Apple Notes…";
-"Adding this meeting to your Notes folders." = "Adding this meeting to your Notes folders.";
-"Meeting not saved to Notes" = "Meeting not saved to Notes";
-"Your imported meeting hasn't been saved to Notes yet. Close anyway?" = "Your imported meeting hasn't been saved to Notes yet. Close anyway?";
-"Close Anyway" = "Close Anyway";
+/* --- Meeting window + quit guards --- */
 "Close" = "Close";
-
-/* --- Apple Notes destination picker (Welcome / Settings) --- */
-"Apple Notes" = "Apple Notes";
-"Meeting transcripts and summaries are saved to Apple Notes." = "Meeting transcripts and summaries are saved to Apple Notes.";
-"Automation access" = "Automation access";
-"Not granted" = "Not granted";
 "Open Settings…" = "Open Settings…";
-"Destination" = "Destination";
-"Not set up" = "Not set up";
-"%@ — Transcripts: %@, Summaries: %@" = "%@ — Transcripts: %@, Summaries: %@";
-"Apple Notes Destination" = "Apple Notes Destination";
-"Looking for your Apple Notes accounts…" = "Looking for your Apple Notes accounts…";
-"Loading folders…" = "Loading folders…";
-"Account" = "Account";
-"Choose an account" = "Choose an account";
-"Transcripts folder" = "Transcripts folder";
-"Summaries folder" = "Summaries folder";
-"Create new folder…" = "Create new folder…";
-"Folder name" = "Folder name";
-"Transcripts" = "Transcripts";
-"Summaries" = "Summaries";
-"Apple Notes didn't respond in time. If a permission prompt is on screen, respond to it, then try again." = "Apple Notes didn't respond in time. If a permission prompt is on screen, respond to it, then try again.";
-"No Apple Notes accounts found — add an account in the Notes app, then try again." = "No Apple Notes accounts found — add an account in the Notes app, then try again.";
-"Notes setup is still saving" = "Notes setup is still saving";
-"Your Apple Notes folders are still being set up. Quit anyway?" = "Your Apple Notes folders are still being set up. Quit anyway?";
 "Quit Anyway" = "Quit Anyway";
 
 /* --- Settings / File menu + onboarding polish --- */
@@ -149,23 +76,18 @@
 "New Import…" = "New Import…";
 "Open Audio File…" = "Open Audio File…";
 "Change..." = "Change...";
-"Disconnected" = "Disconnected";
-"Edit Personal Context..." = "Edit Personal Context...";
 
 /* --- paged onboarding wizard (Welcome) --- */
 "Back" = "Back";
 "Continue" = "Continue";
 "Get Started" = "Get Started";
 "Dictate Anywhere" = "Dictate Anywhere";
-"Dictate into any app with a hotkey, and turn meeting recordings into titled summaries saved to Apple Notes — everything runs locally on your Mac." = "Dictate into any app with a hotkey, and turn meeting recordings into titled summaries saved to Apple Notes — everything runs locally on your Mac.";
 "You're all set" = "You're all set";
 
 /* --- onboarding finish screen, 3-column recap (Welcome) --- */
 "Here's what you can do next. Revisit permissions and setup anytime from Settings." = "Here's what you can do next. Revisit permissions and setup anytime from Settings.";
 "Dictate" = "Dictate";
 "Tap %@ to type text wherever your cursor is." = "Tap %@ to type text wherever your cursor is.";
-"Import a meeting" = "Import a meeting";
-"Drop in a recording, or paste a transcript." = "Drop in a recording, or paste a transcript.";
 "Record a meeting" = "Record a meeting";
 "Tap %@ — or Start Meeting in the menu bar — to capture a call." = "Tap %@ — or Start Meeting in the menu bar — to capture a call.";
 
@@ -173,12 +95,8 @@
 "System audio recording" = "System audio recording";
 "macOS asks for this permission automatically the first time you start a meeting recording — there's no live status to show here. If a recording comes out silent, allow it in Settings." = "macOS asks for this permission automatically the first time you start a meeting recording — there's no live status to show here. If a recording comes out silent, allow it in Settings.";
 
-/* --- real backend picker + Your Name / Personal Context / Vocabulary wizard steps (Welcome) --- */
+/* --- Your Name / Vocabulary wizard steps (Welcome) --- */
 "Your name" = "Your name";
-"Runs on-device — always available, nothing to set up." = "Runs on-device — always available, nothing to set up.";
-"Personal Context" = "Personal Context";
-"Tell Better Voice what you do — your role, the kinds of meetings you record, your industry. It uses this to write summaries that fit your world." = "Tell Better Voice what you do — your role, the kinds of meetings you record, your industry. It uses this to write summaries that fit your world.";
-"e.g. \"I'm a product manager on the Payments team at Acme, working mostly with engineering and design.\"" = "e.g. \"I'm a product manager on the Payments team at Acme, working mostly with engineering and design.\"";
 "Optional — skip and add this anytime in Settings." = "Optional — skip and add this anytime in Settings.";
 "Vocabulary" = "Vocabulary";
 "Add words Better Voice should get right — industry terms, product and brand names, acronyms, names it might mis-hear." = "Add words Better Voice should get right — industry terms, product and brand names, acronyms, names it might mis-hear.";
@@ -187,3 +105,49 @@
 /* --- Empty/silent meeting recording --- */
 "No audio was captured" = "No audio was captured";
 "Make sure audio was playing and that Better Voice has System Audio Recording permission (System Settings ▸ Privacy & Security)." = "Make sure audio was playing and that Better Voice has System Audio Recording permission (System Settings ▸ Privacy & Security).";
+
+/* --- Meeting window: choose, process, transcript --- */
+"Import a recording" = "Import a recording";
+"Transcribe an audio file on this Mac. To capture a call instead, use Start Meeting Recording in the menu bar." = "Transcribe an audio file on this Mac. To capture a call instead, use Start Meeting Recording in the menu bar.";
+"Drop an audio file here" = "Drop an audio file here";
+"Choose File…" = "Choose File…";
+"Choose a different file…" = "Choose a different file…";
+"Choose" = "Choose";
+"Who's talking?" = "Who's talking?";
+"Multiple speakers" = "Multiple speakers";
+"Just me / single speaker" = "Just me / single speaker";
+"Transcribe" = "Transcribe";
+"This can take a while for long recordings. You can close this window — it keeps working and tells you when the transcript is ready." = "This can take a while for long recordings. You can close this window — it keeps working and tells you when the transcript is ready.";
+"Stop" = "Stop";
+"Keep Going" = "Keep Going";
+"Stop transcribing?" = "Stop transcribing?";
+"The recording is still being processed. Stopping discards the progress so far and no transcript is made." = "The recording is still being processed. Stopping discards the progress so far and no transcript is made.";
+"Couldn't transcribe this recording" = "Couldn't transcribe this recording";
+"Show Recording in Finder" = "Show Recording in Finder";
+"No speech was found in that recording." = "No speech was found in that recording.";
+"Copy" = "Copy";
+"Copied" = "Copied";
+"Save…" = "Save…";
+"Saved" = "Saved";
+"Done" = "Done";
+"Name" = "Name";
+"Speakers" = "Speakers";
+"Date" = "Date";
+"Duration" = "Duration";
+"Engine" = "Engine";
+"Copy the whole transcript as Markdown" = "Copy the whole transcript as Markdown";
+"Save the transcript as a Markdown file" = "Save the transcript as a Markdown file";
+"Name each voice. Names update the transcript as you type, and Better Voice remembers the voices for next time." = "Name each voice. Names update the transcript as you type, and Better Voice remembers the voices for next time.";
+"Show in Finder" = "Show in Finder";
+"A copy is kept in the Transcripts folder." = "A copy is kept in the Transcripts folder.";
+"Saved as %@" = "Saved as %@";
+"Couldn't keep an automatic copy: %@. Use Save… to keep this transcript." = "Couldn't keep an automatic copy: %@. Use Save… to keep this transcript.";
+"Transcript" = "Transcript";
+"Transcript ready" = "Transcript ready";
+"Transcript ready — click to open" = "Transcript ready — click to open";
+"Transcription failed" = "Transcription failed";
+"Open Transcripts Folder..." = "Open Transcripts Folder...";
+"Appears as the speaker label for your own voice in transcripts. Leave blank to use \"You\"." = "Appears as the speaker label for your own voice in transcripts. Leave blank to use \"You\".";
+"Quitting now stops the recording — it won't be transcribed. Quit anyway?" = "Quitting now stops the recording — it won't be transcribed. Quit anyway?";
+"Dictate into any app with a hotkey, and turn meeting recordings into speaker-labelled transcripts you can copy or save — everything runs locally on your Mac." = "Dictate into any app with a hotkey, and turn meeting recordings into speaker-labelled transcripts you can copy or save — everything runs locally on your Mac.";
+"Drop in a recording to get a transcript you can copy or save." = "Drop in a recording to get a transcript you can copy or save.";

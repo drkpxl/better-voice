@@ -5,9 +5,8 @@ import BetterVoiceCore
 
 // MARK: - Import phase / mode
 
-/// Coarse progress stage for the import wizard. Ordered by the offline pipeline:
-/// transcription → speaker diarization → LLM summary. (Summarization is driven by
-/// `ImportSession`, not this file, but shares the enum so the UI has one progress vocabulary.)
+/// Coarse progress stage of processing a recording, in pipeline order: model download (first run
+/// only) → transcription → speaker diarization.
 enum ImportPhase {
     /// First-run model download and CoreML compile. Its own phase because it is the longest single
     /// wait in the whole product and it happens exactly once: measured on this hardware, a cold
@@ -18,14 +17,12 @@ enum ImportPhase {
     case preparingModels
     case transcribing
     case identifyingSpeakers
-    case summarizing
 
     var label: String {
         switch self {
         case .preparingModels:     return t("Downloading speech model…")
         case .transcribing:        return t("Transcribing…")
         case .identifyingSpeakers: return t("Identifying speakers…")
-        case .summarizing:         return t("Summarizing…")
         }
     }
 }
@@ -60,15 +57,13 @@ enum ImportError: LocalizedError {
 
 // MARK: - Import Pipeline
 
-/// The engine: turn an imported audio file into a diarized `MeetingResult`.
+/// The engine: turn an audio file into a diarized `MeetingResult`.
 ///
-/// Stage 1 of two, and the whole of it: transcribe → offline FluidAudio diarization → phrase→speaker
-/// alignment → deterministic vocabulary replacement. No model runs on the text. What crosses into
-/// stage 2 is one speaker-labeled `String`, built by `buildSummarizationTranscript` and handed to
-/// `SummarizationClient` in `ImportSession`.
+/// Transcribe → offline FluidAudio diarization → phrase→speaker alignment → deterministic
+/// vocabulary replacement. No model runs on the text. `MeetingSession` drives it, once for an
+/// imported file and twice (system audio, then mic) for a live recording.
 ///
-/// Extracted from v1's `MeetingSession.runFromFile`, which also ran a per-turn LLM cleanup pass
-/// between transcription and diarization. All live-capture code (AVCaptureSession,
+/// Extracted from v1's `MeetingSession.runFromFile`. All live-capture code (AVCaptureSession,
 /// the system-audio process tap, mic VAD, both-mode) is intentionally left behind — the input is
 /// a decoded file URL that `AVAudioFile`/FluidAudio read directly, no transcode stage needed.
 @MainActor
@@ -105,7 +100,7 @@ final class ImportPipeline {
 
     /// Incremented on every `run`. Progress arrives from detached tasks that can outlive the run that
     /// started them — the live-meeting path calls `run` twice on the *same* instance
-    /// (`ImportSession.swift:263-286`), so a late tick from the first pass could otherwise land on the
+    /// (`MeetingSession.runLiveMeetingProcessing`), so a late tick from the first pass could otherwise land on the
     /// second pass's handler and rewind its bar. A task captures the token it was created under and
     /// reports nothing once it no longer matches.
     private var runToken = 0
@@ -119,7 +114,7 @@ final class ImportPipeline {
     /// Transcribe + (for `.multi`) diarize the file, returning speaker-labeled segments.
     /// `onProgress` reports (`.transcribing`, 0…1) during transcription and
     /// (`.identifyingSpeakers`, 0…1) during diarization. Throws `ImportError` on unreadable audio
-    /// or a transcription-stream failure (so the wizard can show a real error instead of an empty
+    /// or a transcription-stream failure (so the UI can show a real error instead of an empty
     /// "successful" transcript).
     func run(
         _ fileURL: URL,
@@ -241,7 +236,7 @@ final class ImportPipeline {
         try Task.checkCancellation()
 
         Logger.log("Import", "Complete: \(diarized.count) segments")
-        return MeetingResult(segments: diarized, duration: duration, audioPath: fileURL.path)
+        return MeetingResult(segments: diarized, duration: duration, audioPath: fileURL.path, engineID: transcript.engineID)
     }
 
     // MARK: - Progress
@@ -250,7 +245,7 @@ final class ImportPipeline {
     ///
     /// Both guards fix real defects. The fraction was previously `min(entry.endTime / duration, 1)`
     /// with no lower bound, so a phrase carrying no time range drove it to 0 and visibly rewound the
-    /// wizard's bar mid-import. And nothing stopped a late or out-of-order tick from moving it
+    /// progress bar mid-import. And nothing stopped a late or out-of-order tick from moving it
     /// backwards. Advancing to a new phase resets the ratchet, since each phase reports its own 0...1.
     private func report(_ phase: ImportPhase, _ fraction: Double) {
         let clamped = min(max(fraction, 0), 1)

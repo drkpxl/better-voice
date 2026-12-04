@@ -12,8 +12,7 @@ import BetterVoiceCore
 /// is spelled.
 ///
 /// Dictation only. The spotter needs the whole recording as 16 kHz samples in memory, which is fine
-/// for a dictation and not for an hour-long meeting; meetings keep exact replacement plus the
-/// vocabulary block in the summary prompt.
+/// for a dictation and not for an hour-long meeting; meetings keep exact replacement.
 ///
 /// Best effort: the ~100 MB CTC model is fetched the first time it's needed (only when the user
 /// has a vocabulary and the setting is on), and any failure returns the text unchanged.
