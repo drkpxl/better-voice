@@ -1,59 +1,57 @@
 import SwiftUI
 import UserNotifications
 
-/// Owns the one import the app runs at a time, independent of any window.
+/// Owns the one meeting the app works on at a time, independent of any window.
 ///
-/// The session used to live as the main window's `@State`, so closing the window threw away
-/// whatever the wizard held — which is why closing had to be guarded with "discard this?" alerts.
-/// Held here instead, an import simply carries on in the background when the window closes, and
-/// reopening the window shows it exactly where it was. When a backgrounded import finishes or
-/// needs the user (naming speakers, a failed Notes save), `ImportHost` posts a notification; the
-/// menu bar shows its progress meanwhile.
+/// The session lives here rather than as the main window's `@State`, so closing the window never
+/// throws away work: processing simply carries on in the background, and reopening the window
+/// shows it exactly where it was. When a backgrounded recording finishes (or fails),
+/// `MeetingHost` posts a notification; the menu bar shows its progress meanwhile.
 ///
-/// When the wizard finishes (`ImportSession.finish()` — Done / Close on any terminal step), the host
-/// replaces the session with a fresh one at Step 1.
+/// When the session finishes (`MeetingSession.finish()` — Done / Close), the host replaces it with
+/// a fresh one at the file-choosing screen.
 @MainActor
 @Observable
-final class ImportHost {
-    static let shared = ImportHost()
+final class MeetingHost {
+    static let shared = MeetingHost()
 
-    private(set) var session: ImportSession
+    private(set) var session: MeetingSession
 
     /// Whether the main window is on screen. Notifications are for a user who isn't looking.
     var isWindowVisible = false
 
     private init() {
-        session = ImportSession()
-        session.onFinish = { [weak self] in self?.onImportFinished() }
-        session.onStepChange = { [weak self] session, step in self?.stepChanged(session, step) }
+        session = MeetingSession()
+        wire(session)
     }
 
-    /// True while it's safe to throw away the current session's state: nothing has been
-    /// processed yet, or the wizard already reached a terminal screen. Mid-flight steps
-    /// (transcribing/naming/summarizing) and `.saveFailed` (finished work not yet in Notes)
-    /// must never be silently replaced.
+    /// True while it's safe to throw away the current session: nothing has been processed yet, or
+    /// it reached a terminal screen. Processing in flight must never be silently replaced. A
+    /// finished transcript can be: it's on disk already, and `prepareToClose` settles the rest.
     var canReplaceSession: Bool {
         switch session.step {
-        case .setup, .review, .failed, .blocked:
+        case .setup, .result, .failed:
             return true
-        case .processing, .naming, .summarizing, .saveFailed:
+        case .processing:
             return false
         }
     }
 
-    /// Short status for the menu bar while an import is running or waiting on the user; nil when
-    /// there's nothing to say.
+    /// True while a recording is being processed, for the menu-bar glyph.
+    var isProcessing: Bool { session.step == .processing }
+
+    /// Short status for the menu bar while a recording is processing or a transcript is waiting
+    /// unseen; nil when there's nothing to say.
     var menuStatus: String? {
         switch session.step {
         case .processing:
-            return t("Importing meeting… \(Int(session.progress * 100))%")
-        case .summarizing:
-            return t("Summarizing meeting…")
-        case .naming:
-            return t("Meeting ready — name the speakers")
-        case .saveFailed:
-            return t("Meeting not saved to Notes")
-        case .setup, .review, .failed, .blocked:
+            if session.phase == .transcribing {
+                return t("Transcribing meeting… \(Int(session.progress * 100))%")
+            }
+            return session.phase.label
+        case .result:
+            return isWindowVisible ? nil : t("Transcript ready — click to open")
+        case .setup, .failed:
             return nil
         }
     }
@@ -65,70 +63,67 @@ final class ImportHost {
     }
 
     /// Take-and-act on whatever `ImportLauncher` has pending. Guarded by `canReplaceSession`
-    /// BEFORE consuming, so a request arriving mid-import (unsafe to replace) is left pending —
-    /// picked up when the current import finishes rather than silently dropped.
+    /// BEFORE consuming, so a request arriving mid-processing (unsafe to replace) is left pending —
+    /// picked up when the current one finishes rather than silently dropped.
     func drainPendingRequest() {
         guard canReplaceSession, let request = ImportLauncher.shared.consume() else { return }
         switch request {
         case .importFile(let fileURL):
             resetSession(fileURL: fileURL)
         case .liveMeeting(let micFileURL, let systemFileURL):
-            let fresh = makeFreshSession()
-            session = fresh
+            let fresh = replaceSession()
             fresh.beginLiveMeeting(micFileURL: micFileURL, systemFileURL: systemFileURL)
-        case .meetingBlocked:
-            // Drive a fresh session's begin() so the real gate re-fails and renders `.blocked`
-            // with its "Open Notes setup" / "Open Automation Settings" guidance.
-            let fresh = makeFreshSession()
-            session = fresh
-            fresh.begin()
         }
     }
 
     // MARK: - Private
 
-    /// When any import finishes, reset to a fresh session AND re-drain: a request that arrived
-    /// while this import was mid-flight is now safe to act on.
-    private func onImportFinished() {
+    /// When a session finishes, reset to a fresh one AND re-drain: a request that arrived while it
+    /// was mid-flight is now safe to act on.
+    private func onSessionFinished() {
         resetSession(fileURL: nil)
         drainPendingRequest()
     }
 
     private func resetSession(fileURL: URL?) {
-        let fresh = makeFreshSession()
-        fresh.fileURL = fileURL
-        session = fresh
+        replaceSession().fileURL = fileURL
     }
 
-    private func makeFreshSession() -> ImportSession {
-        let fresh = ImportSession()
-        fresh.onFinish = { [weak self] in self?.onImportFinished() }
-        fresh.onStepChange = { [weak self] session, step in self?.stepChanged(session, step) }
+    /// Settle the outgoing session (voice profiles learned, transcript copy flushed), then install
+    /// a fresh one.
+    @discardableResult
+    private func replaceSession() -> MeetingSession {
+        session.prepareToClose()
+        let fresh = MeetingSession()
+        wire(fresh)
+        session = fresh
         return fresh
     }
 
-    /// Tell a user who isn't looking that their import is done or waiting on them.
-    private func stepChanged(_ changed: ImportSession, _ step: ImportStep) {
+    private func wire(_ session: MeetingSession) {
+        session.onFinish = { [weak self] in self?.onSessionFinished() }
+        session.onStepChange = { [weak self] session, step in self?.stepChanged(session, step) }
+    }
+
+    /// Tell a user who isn't looking that their transcript is ready, or that it failed.
+    private func stepChanged(_ changed: MeetingSession, _ step: MeetingStep) {
         guard !(isWindowVisible && NSApp.isActive) else { return }
         switch step {
-        case .review:
-            ImportNotifications.post(t("Meeting saved to Notes"), changed.noteTitle ?? t("Your transcript and summary are ready."))
-        case .naming:
-            ImportNotifications.post(t("Name the speakers"), t("Transcription finished. Confirm who's who to write the summary."))
-        case .saveFailed:
-            ImportNotifications.post(t("Meeting not saved to Notes"), t("The transcript and summary are kept — open Better Voice to retry or copy them."))
+        case .result:
+            MeetingNotifications.post(t("Transcript ready"), changed.title)
         case .failed(let message):
-            ImportNotifications.post(t("Import failed"), message)
-        case .setup, .processing, .summarizing, .blocked:
+            MeetingNotifications.post(t("Transcription failed"), message)
+        case .setup, .processing:
             break
         }
     }
 }
 
-/// Local notifications for backgrounded imports. Clicking one opens the main window. Permission is
-/// requested the first time one is needed; if it's declined the menu bar status is still there.
+/// Local notifications for backgrounded processing. Clicking one opens the main window, which shows
+/// the session where it is (the result, usually). Permission is requested the first time one is
+/// needed; if it's declined the menu bar status is still there.
 @MainActor
-enum ImportNotifications {
+enum MeetingNotifications {
     private static let delegate = Delegate()
 
     /// Call at launch, so clicking a notification from an earlier run still opens the window.
@@ -142,14 +137,14 @@ enum ImportNotifications {
         Task {
             let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
             guard granted else {
-                Logger.log("Import", "Notification not shown (not authorized): \(title)")
+                Logger.log("Meeting", "Notification not shown (not authorized): \(title)")
                 return
             }
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
             content.sound = .default
-            try? await center.add(UNNotificationRequest(identifier: "import", content: content, trigger: nil))
+            try? await center.add(UNNotificationRequest(identifier: "meeting", content: content, trigger: nil))
         }
     }
 
@@ -164,17 +159,17 @@ enum ImportNotifications {
     }
 }
 
-/// Main-window root: hosts the import wizard for `ImportHost`'s session. There is no in-app
-/// library/editor — Apple Notes is the only meeting store, so the window's only job is the import.
+/// Main-window root: hosts the current session's screen. There is no in-app library — a finished
+/// transcript is shown once, with Copy and Save, and kept in the Transcripts folder.
 struct MeetingsRootView: View {
-    private let host = ImportHost.shared
+    private let host = MeetingHost.shared
 
     var body: some View {
-        ImportWizardView(session: host.session)
+        MeetingView(session: host.session)
             .frame(minWidth: 720, minHeight: 480)
             // File-menu commands (⌘N / ⌘O) request an import via ImportLauncher; drag-in drops a
-            // file straight onto the window. Both replace the current session — guarded so an
-            // in-flight or not-yet-saved import is never silently discarded.
+            // file straight onto the window. Both replace the current session — guarded so
+            // processing in flight is never silently discarded.
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first, host.canReplaceSession else { return false }
                 host.startImport(url)

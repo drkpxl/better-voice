@@ -41,7 +41,7 @@ struct StopMeetingRecordingIntent: AppIntent {
 
 struct ImportMeetingIntent: AppIntent {
     static let title: LocalizedStringResource = "Import Meeting Recording"
-    static let description = IntentDescription("Opens a recording in Better Voice to transcribe, name the speakers, summarize, and save to Apple Notes.")
+    static let description = IntentDescription("Opens a recording in Better Voice and transcribes it, with the speakers told apart, so you can copy or save the transcript.")
     static let openAppWhenRun = true
 
     @Parameter(title: "Recording", supportedContentTypes: [.audio])
@@ -111,7 +111,7 @@ struct BetterVoiceShortcuts: AppShortcutsProvider {
     }
 }
 
-/// Shortcuts hands files over as data; the engine and the import wizard want a file on disk.
+/// Shortcuts hands files over as data; the engine and the main window want a file on disk.
 enum IntentFiles {
     static func materialize(_ file: IntentFile) throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bettervoice-intents", isDirectory: true)

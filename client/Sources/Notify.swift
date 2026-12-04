@@ -1,6 +1,6 @@
 import AppKit
 
-/// Minimal user-facing notice for infrequent, important failures (summary failed, model too small,
+/// Minimal user-facing notice for infrequent, important failures (model download failed,
 /// dictation paste dropped). The app is a menu-bar (LSUIElement) utility with no notification
 /// framework wired up, so we use a lightweight informational `NSAlert` — reliable on a self-signed
 /// build, no entitlements or permission prompt. Reserve for events the user must know about;

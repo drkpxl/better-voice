@@ -5,19 +5,17 @@ import BetterVoiceCore
 /// Drives the menu-bar "Start Meeting Recording" flow. This is a FRONT DOOR only: it captures the
 /// meeting's audio as TWO native-rate WAVs — the Mac's system output via `SystemAudioCapturer`
 /// (required) and the user's own mic via `MicCapturer` (best-effort) — then hands both files off
-/// into the EXISTING `ImportSession` → `ImportPipeline` → Apple Notes chain (see
-/// `ImportSession.beginLiveMeeting(micFileURL:systemFileURL:)` and
+/// into the EXISTING `MeetingSession` → `ImportPipeline` → transcript chain (see
+/// `MeetingSession.beginLiveMeeting(micFileURL:systemFileURL:)` and
 /// `ImportLauncher.requestLiveMeeting(micFileURL:systemFileURL:)`) — it owns none of that
 /// downstream work, only the capture lifecycle and the guardrails a LIVE recording needs on top
 /// of an ordinary file import:
-/// - gating Notes-readiness BEFORE any audio is captured (a recording nobody can save is
-///   pointless, and worse, would silently prompt for System Audio Recording consent for nothing);
 /// - never silently losing an in-progress recording if the app quits mid-meeting;
 /// - never handing an empty/silent recording to the import pipeline (see `stopMeeting()`).
 ///
 /// **Two-file design, not a mixed one-file recording**: `SystemAudioCapturer` and `MicCapturer`
 /// each write their OWN WAV at their own native rate/clock — there is no mixing/resampling stage.
-/// `ImportSession` transcribes (and, for the system file, diarizes) each file independently and
+/// `MeetingSession` transcribes (and, for the system file, diarizes) each file independently and
 /// merges the results by timestamp. This eliminates cross-clock sample drift between the two
 /// independently-clocked devices BY CONSTRUCTION (no cross-clock sample alignment ever happens),
 /// matches how v1 worked, and gives ground-truth speaker attribution for free: the mic channel IS
@@ -104,31 +102,10 @@ final class MeetingCoordinator {
 
     // MARK: - Start
 
-    /// Gates BEFORE capturing any audio: the SAME Notes-configured + Automation-granted check
-    /// `ImportSession.begin()` runs, just run early so Better Voice never records a meeting (and
-    /// never triggers the system-audio TCC prompt) that has nowhere to be saved. On failure, opens
-    /// the main window and drives a fresh `ImportSession.begin()` (via `ImportLauncher`), which
-    /// re-hits the identical gate and renders the wizard's `.blocked` step — the user sees WHY
-    /// (Notes not set up / Automation not granted) with its "Open Notes setup" / "Open Automation
-    /// Settings" buttons, rather than a blank Step 1.
+    /// Starts capturing. Nothing needs to be configured first: the transcript is shown in the app
+    /// (and kept in the Transcripts folder), so there is no destination to set up.
     func startMeeting() {
         guard case .idle = state else { return }
-
-        let notesConfigured = RuntimeConfig.shared.notesConfigured
-        // Automation is resolved HERE, just-in-time (no onboarding step): the prompt fires when the
-        // state is undetermined, and without it an undetermined user would be sent to an Automation
-        // pane with no Better Voice row to toggle (the pane only lists apps that have already asked).
-        //
-        // `automationAllowsAttempt()` rather than a granted-check: only a definitive denial should
-        // block a recording. It previously blocked on any non-granted status, including -600 (Notes
-        // not running), which is not a denial and which the write path resolves by itself.
-        let automationOK = PermissionManager.automationAllowsAttempt()
-        guard notesConfigured, automationOK else {
-            Logger.log("Meeting", "Start Meeting blocked — Apple Notes not ready (configured=\(notesConfigured), automation=\(automationOK))")
-            WindowRouter.shared.open(id: WindowID.main)
-            ImportLauncher.shared.requestMeetingBlocked()
-            return
-        }
 
         let (systemFileURL, micFileURL) = Self.newRecordingURLs()
         let capturer = SystemAudioCapturer(audioFileURL: systemFileURL)
@@ -210,13 +187,13 @@ final class MeetingCoordinator {
 
     // MARK: - Stop
 
-    /// Stops capture, finalizes both WAVs, then hands off to the main window's import wizard via
-    /// `ImportLauncher` so the SAME transcribe → diarize → naming → summarizing → Notes chain
-    /// `.audio` imports use processes it next — zero duplication here. Safe to call during
+    /// Stops capture, finalizes both WAVs, then hands off to the main window via `ImportLauncher`
+    /// so the SAME transcribe → diarize → transcript chain file imports use processes it next —
+    /// zero duplication here. Safe to call during
     /// `.starting`: it awaits the in-flight `start()` Task before `capturer.stop()` so stop can't
     /// race start.
     ///
-    /// Bug 2 (now spanning BOTH files): before handing the recording off to the import wizard,
+    /// Bug 2 (now spanning BOTH files): before handing the recording off for processing,
     /// checks whether EACH file is empty/silent (`isRecordingEffectivelyEmpty`) — e.g. a denied
     /// System Audio Recording permission (which doesn't throw at start, see
     /// `SystemAudioCapturer.start()`'s doc comment) combined with a denied/failed mic. The "no
@@ -258,19 +235,19 @@ final class MeetingCoordinator {
             }.value
 
             guard !(systemEmpty && micEmpty) else {
-                Logger.log("Meeting", "Stop Meeting Recording — both system (\(systemFileURL.lastPathComponent)) and mic (\(micFileURL.lastPathComponent)) are empty/silent; not handing off to the import wizard (left on disk)")
+                Logger.log("Meeting", "Stop Meeting Recording — both system (\(systemFileURL.lastPathComponent)) and mic (\(micFileURL.lastPathComponent)) are empty/silent; not handing off for processing (left on disk)")
                 presentEmptyMeetingRecordingAlert()
                 return
             }
 
             // Omit the mic file from the hand-off when it turned out empty (denied/failed mic, or
-            // simply nobody spoke into it) — `ImportSession` falls back to system-only `.multi`
+            // simply nobody spoke into it) — `MeetingSession` falls back to system-only `.multi`
             // diarization in that case, matching pre-two-file behavior.
             let micHandoffURL = micEmpty ? nil : micFileURL
-            Logger.log("Meeting", "Stop Meeting Recording — handing off system: \(systemFileURL.lastPathComponent), mic: \(micHandoffURL?.lastPathComponent ?? "none (empty/absent)") to the import wizard")
+            Logger.log("Meeting", "Stop Meeting Recording — handing off system: \(systemFileURL.lastPathComponent), mic: \(micHandoffURL?.lastPathComponent ?? "none (empty/absent)") for processing")
 
             // Open the window FIRST — ImportLauncher's contract requires this so the window's
-            // ImportSession/onChange observer already exists before the request lands (see
+            // onChange observer already exists before the request lands (see
             // ImportLauncher's doc comment).
             WindowRouter.shared.open(id: WindowID.main)
             ImportLauncher.shared.requestLiveMeeting(micFileURL: micHandoffURL, systemFileURL: systemFileURL)
@@ -279,7 +256,7 @@ final class MeetingCoordinator {
 
     // MARK: - Cleanup (app quitting mid-recording)
 
-    /// Tears down any live Core Audio tap / mic capture WITHOUT attempting the wizard hand-off —
+    /// Tears down any live Core Audio tap / mic capture WITHOUT attempting the hand-off —
     /// called from `AppDelegate.applicationWillTerminate`, after quitting mid-recording has
     /// already been confirmed (`isActive` gates `applicationShouldTerminate`), so nothing
     /// (tap/aggregate device/IOProc, mic capture session) leaks past process exit. Both partial
@@ -302,8 +279,8 @@ final class MeetingCoordinator {
 
     /// Fresh sibling WAV paths under the support directory for one live-capture recording's two
     /// files, sharing a common base name so they're easy to correlate on disk. Not cleaned up
-    /// after a successful import (same as an ordinary `.audio` import never deletes its source
-    /// file) — they're just no longer referenced by anything once the meeting is in Notes. (See
+    /// after a successful import (same as an ordinary file import never deletes its source
+    /// file) — they're just no longer referenced by anything once the transcript exists. (See
     /// the deferred cleanup note: `SupportDir/LiveMeetings/` can accumulate WAVs — an acknowledged
     /// trade-off for now.)
     private static func newRecordingURLs() -> (systemFileURL: URL, micFileURL: URL) {
@@ -319,8 +296,7 @@ final class MeetingCoordinator {
 // MARK: - Quit guard (mid-recording)
 
 /// Confirm quitting while a meeting recording is in progress (or just finished and is still
-/// wrapping up) — same shape as `confirmQuitDuringNotesSetupSave()`
-/// (NotesDestinationPickerView.swift) / `confirmDiscardUnsavedImport()` (ImportWizardView.swift).
+/// wrapping up) — same shape as `confirmQuitDuringProcessing(_:)` (MeetingView.swift).
 /// Returns true when the user chose to quit anyway; `applicationWillTerminate` then tears down
 /// the capturer via `MeetingCoordinator.forceStopForQuit()`.
 @MainActor
@@ -329,7 +305,7 @@ func confirmQuitDuringMeetingRecording() -> Bool {
     let alert = NSAlert()
     alert.alertStyle = .warning
     alert.messageText = t("A meeting is still recording")
-    alert.informativeText = t("Quitting now stops the recording — it won't be transcribed or saved to Notes. Quit anyway?")
+    alert.informativeText = t("Quitting now stops the recording — it won't be transcribed. Quit anyway?")
     alert.addButton(withTitle: t("Quit Anyway"))
     alert.addButton(withTitle: t("Cancel"))
     return alert.runModal() == .alertFirstButtonReturn

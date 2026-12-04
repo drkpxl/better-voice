@@ -13,7 +13,7 @@ final class EditorBenchHarness: NSObject {
     private var onDone: (() -> Void)?
     /// Set true when the "bridge" message handler receives a contentEdited event — this is the
     /// EXACT signal `MarkdownEditorView.Coordinator` forwards to its `onContentEdited` closure
-    /// (e.g. `TextFileEditorRootView` setting `isDirty = true`), which is what enables the Save
+    /// (e.g. a host view setting `isDirty = true`), which is what enables the Save
     /// button. This is the part the earlier getText()-only check did NOT exercise.
     private var receivedContentEdited = false
 

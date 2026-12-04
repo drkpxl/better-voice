@@ -3,19 +3,18 @@ import SwiftUI
 import BetterVoiceCore
 
 /// SwiftUI replacement for the old `StatusBarController`'s NSStatusItem + NSMenu. State lives
-/// in `MenuBarModel`; the AppDelegate wires VoiceModule/ModelServer callbacks into it.
+/// in `MenuBarModel`; the AppDelegate wires VoiceModule callbacks into it.
 
 /// Scene identifiers for `Window(id:)` / `openWindow(id:)`.
 enum WindowID {
     static let main = "main"
     static let hotkey = "hotkey"
     static let welcome = "welcome"
-    static let personalContext = "personalContext"
     static let vocabulary = "vocabulary"
 }
 
 /// Observable state behind the menu-bar label and menu. Written by AppDelegate's wiring
-/// (VoiceModule / ModelServer callbacks).
+/// (VoiceModule callbacks).
 @MainActor
 @Observable
 final class MenuBarModel {
@@ -23,7 +22,6 @@ final class MenuBarModel {
     /// Dictation is transcribing (VoiceModule .transcribing) — drives the "busy" glyph and the
     /// hotkey guard.
     var isProcessing = false
-    var serverStatus: ModelServer.Status = ModelServer.shared.status
     /// What the Parakeet cache is doing, mirrored from `AsrModelStore` by the app's phase observer.
     /// Starts `.notInstalled` rather than `.installed` so the menu never claims dictation is ready
     /// before the first probe has answered; the observer resolves it within milliseconds at launch.
@@ -59,7 +57,7 @@ struct MenuBarLabel: View {
             }
     }
 
-    /// Priority: meeting recording > dictation recording > busy (processing) > connection status
+    /// Priority: meeting recording > dictation recording > busy (processing) > model download
     /// (matching v1's ordering — a meeting recording is the longer-running, higher-stakes state).
     private var statusIcon: NSImage {
         if meetingCoordinator.isRecording {
@@ -68,19 +66,16 @@ struct MenuBarLabel: View {
         if model.isRecording {
             return .menuBarStatusIcon(badge: "●", badgeColor: .systemRed)
         }
-        if model.isProcessing {
+        // Dictation transcribing, or a recording being processed in the background.
+        if model.isProcessing || MeetingHost.shared.isProcessing {
             return .menuBarStatusIcon(badge: "⋯", badgeColor: .systemGray)
         }
-        // A first-run model download outranks connection status: it is the one state where dictation
-        // does not work at all, and the user needs somewhere to see why.
+        // A first-run model download is the one state where dictation does not work at all, and the
+        // user needs somewhere to see why.
         if case .downloading = model.asrPhase {
             return .menuBarStatusIcon(badge: "↓", badgeColor: .systemBlue)
         }
-        switch model.serverStatus {
-        case .connected: return .menuBarStatusIcon()
-        case .disconnected: return .menuBarStatusIcon(badge: "·")
-        case .unknown: return .menuBarStatusIcon(badge: "?")
-        }
+        return .menuBarStatusIcon()
     }
 }
 
@@ -153,8 +148,8 @@ struct MenuBarMenu: View {
         Divider()
 
         meetingRow
-        if let status = ImportHost.shared.menuStatus {
-            // A backgrounded import: its progress, and the way back to it.
+        if let status = MeetingHost.shared.menuStatus {
+            // A backgrounded recording: its progress, and the way back to it.
             Button(status) { WindowRouter.shared.open(id: WindowID.main) }
         }
         recentDictations

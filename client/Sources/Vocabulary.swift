@@ -53,32 +53,6 @@ final class Vocabulary {
         return result
     }
 
-    /// Terse vocabulary block appended to the summarization system prompt; nil when there are no
-    /// terms. Kept short and inline (capped at ~600 chars of terms) — the PersonalContext
-    /// lesson: large injected blocks get echoed back out by local models.
-    var promptBlock: String? {
-        guard !terms.isEmpty else { return nil }
-        var included: [String] = []
-        var chars = 0
-        for term in terms {
-            chars += term.count + 2
-            if chars > 600 {
-                Logger.log("Vocabulary", "Prompt block capped: \(terms.count - included.count) of \(terms.count) terms dropped")
-                break
-            }
-            included.append(term)
-        }
-        guard !included.isEmpty else { return nil }
-        return """
-
-
-        ## Vocabulary
-        The speaker uses these exact spellings. When a word in the text plausibly \
-        matches one of them, use the exact spelling as written here: \
-        \(included.joined(separator: ", ")).
-        """
-    }
-
     // MARK: - Editing / import
 
     /// Creates the vocabulary file from the starter template if it doesn't exist yet. Called
