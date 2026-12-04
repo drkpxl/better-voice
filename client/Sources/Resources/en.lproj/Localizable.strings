@@ -187,3 +187,11 @@
 /* --- Empty/silent meeting recording --- */
 "No audio was captured" = "No audio was captured";
 "Make sure audio was playing and that Better Voice has System Audio Recording permission (System Settings ▸ Privacy & Security)." = "Make sure audio was playing and that Better Voice has System Audio Recording permission (System Settings ▸ Privacy & Security).";
+
+/* --- Silence prompt (live meeting recording) --- */
+"Ask to stop after 30 seconds without speech" = "Ask to stop after 30 seconds without speech";
+"Still recording?" = "Still recording?";
+"No one has spoken for %@." = "No one has spoken for %@.";
+"%@ Stop the recording, or ignore this to keep going." = "%@ Stop the recording, or ignore this to keep going.";
+"Keep Recording" = "Keep Recording";
+"Stop Recording" = "Stop Recording";

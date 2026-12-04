@@ -89,6 +89,9 @@ final class MeetingCoordinator {
     /// (never written, since `PCMWavWriter` opens lazily on first buffer) if the mic never
     /// captured anything.
     private var micFileURL: URL?
+    /// Asks "stop recording?" after a long stretch with no speech on either track. Nil when the
+    /// setting is off. Created with the capturers and ended by every path that ends the recording.
+    private var silenceWatcher: MeetingSilenceWatcher?
 
     // MARK: - Toggle
 
@@ -150,6 +153,16 @@ final class MeetingCoordinator {
         capturer.onAudioLevel = onLevel
         micCapturer.onAudioLevel = onLevel
 
+        if RuntimeConfig.shared.askToStopOnSilenceEnabled {
+            let watcher = MeetingSilenceWatcher(onStopRequested: { [weak self] in self?.stopMeeting() })
+            let systemFeed = watcher.systemFeed
+            let micFeed = watcher.micFeed
+            capturer.onPCMBuffer = { systemFeed.push($0) }
+            micCapturer.onPCMBuffer = { micFeed.push($0) }
+            watcher.start()
+            self.silenceWatcher = watcher
+        }
+
         self.capturer = capturer
         self.micCapturer = micCapturer
         self.systemFileURL = systemFileURL
@@ -179,6 +192,8 @@ final class MeetingCoordinator {
                 if case .starting = self.state {
                     capturer.close()
                     micCapturer.close()
+                    self.silenceWatcher?.stop()
+                    self.silenceWatcher = nil
                     self.capturer = nil
                     self.micCapturer = nil
                     self.systemFileURL = nil
@@ -236,6 +251,8 @@ final class MeetingCoordinator {
         }
         guard let capturer, let micCapturer, let systemFileURL, let micFileURL else { return }
         state = .stopping
+        silenceWatcher?.stop()
+        silenceWatcher = nil
         self.capturer = nil
         self.micCapturer = nil
         self.systemFileURL = nil
@@ -288,6 +305,8 @@ final class MeetingCoordinator {
     /// mid-`start()`.
     func forceStopForQuit() {
         guard isActive else { return }
+        silenceWatcher?.stop()
+        silenceWatcher = nil
         capturer?.close()
         micCapturer?.close()
         capturer = nil

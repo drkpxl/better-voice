@@ -351,6 +351,7 @@ struct SettingsContentView: View {
                 }
             }
             Section(t("Live recording")) {
+                ImmediateToggle(t("Ask to stop after 30 seconds without speech"), key: "ask_to_stop_on_silence", default: true)
                 HStack {
                     Text(t("System audio recording"))
                     Spacer()

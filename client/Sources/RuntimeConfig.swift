@@ -87,6 +87,12 @@ final class RuntimeConfig {
         values["live_preview"] as? Bool ?? true
     }
 
+    /// Whether a live meeting recording asks "stop recording?" after a stretch with no speech on
+    /// either track (`MeetingSilenceWatcher`). Never stops anything by itself. Defaults on.
+    var askToStopOnSilenceEnabled: Bool {
+        values["ask_to_stop_on_silence"] as? Bool ?? true
+    }
+
     /// The language people speak to the engine, as a code ("en", "de", …), or nil for Automatic.
     /// Parakeet v3 identifies the language itself; an explicit choice only stops it emitting
     /// wrong-alphabet tokens on short, ambiguous clips (FluidAudio's script filter), and decides
