@@ -121,15 +121,19 @@ final class DictationRecorder {
         collected.reset()
     }
 
-    /// Splice buffers into one. Returns nil for an empty input, or if the buffers disagree about
-    /// format — concatenating mismatched formats would produce plausible-looking garbage rather than
-    /// an error, and a mid-recording format change means the capture was not what we think it was.
-    private static func concatenate(_ buffers: [AVAudioPCMBuffer]) -> AVAudioPCMBuffer? {
+    /// Splice buffers into one. Returns nil for an empty input.
+    ///
+    /// Buffers in different formats are converted, never dropped. Some USB mics (the Studio's
+    /// Webcam AC410) hand over their first buffer as Int16 interleaved and every later one as Float32
+    /// deinterleaved; this used to discard the whole dictation. Mixed input comes back as one 16 kHz
+    /// mono Float32 buffer, which is what the speech model reads anyway.
+    static func concatenate(_ buffers: [AVAudioPCMBuffer]) -> AVAudioPCMBuffer? {
         guard let first = buffers.first else { return nil }
         let format = first.format
         guard buffers.allSatisfy({ $0.format == format }) else {
-            Logger.log("Voice", "Capture format changed mid-recording; discarding \(buffers.count) buffers")
-            return nil
+            let formats = Set(buffers.map { "\($0.format)" }).count
+            Logger.log("Voice", "Capture format changed mid-recording (\(formats) formats in \(buffers.count) buffers); converting to 16 kHz mono")
+            return normalized(buffers)
         }
 
         let totalFrames = buffers.reduce(AVAudioFrameCount(0)) { $0 + $1.frameLength }
@@ -163,6 +167,37 @@ final class DictationRecorder {
             }
             out.frameLength += buffer.frameLength
         }
+        return out
+    }
+}
+
+extension DictationRecorder {
+    /// Every buffer down to 16 kHz mono Float32, in order, as one buffer. One resampler per run of
+    /// buffers at the same rate, so the filter state carries across buffer seams.
+    static func normalized(_ buffers: [AVAudioPCMBuffer]) -> AVAudioPCMBuffer? {
+        var samples: [Float] = []
+        var resampler: MonoResampler?
+        var rate: Double = 0
+        do {
+            for buffer in buffers where buffer.frameLength > 0 {
+                let r = buffer.format.sampleRate
+                if resampler == nil || r != rate {
+                    if let resampler { samples.append(contentsOf: try resampler.finish()) }
+                    resampler = try MonoResampler(inputRate: r)
+                    rate = r
+                }
+                samples.append(contentsOf: try resampler!.process(SpeechAudio.mono(of: buffer)))
+            }
+            if let resampler { samples.append(contentsOf: try resampler.finish()) }
+        } catch {
+            Logger.log("Voice", "Could not convert mixed-format capture: \(error)")
+            return nil
+        }
+        guard !samples.isEmpty,
+              let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(SpeechAudio.sampleRate), channels: 1, interleaved: false),
+              let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return nil }
+        out.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { out.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
         return out
     }
 }

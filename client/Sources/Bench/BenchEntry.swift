@@ -44,6 +44,13 @@ enum BenchEntry {
             return true
         }
 
+        if args.contains("--bench-mixed-capture") {
+            runAccessory { finish in
+                Task { let ok = await MixedCaptureCheck.run(); print(ok ? "PASS" : "FAIL"); finish() }
+            }
+            return true
+        }
+
         if args.contains("--bench-live") {
             runAccessory { finish in
                 Task { await LiveBench.run(); finish() }
