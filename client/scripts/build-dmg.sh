@@ -179,8 +179,9 @@ fi
 rm -rf "$APP_CONTENTS/Resources/mlx-swift_Cmlx.bundle"
 cp -R "$MLX_BUNDLE" "$APP_CONTENTS/Resources/"
 
-# 3d) The speech model (Cohere Transcribe 2 Nano, ~0.56 GB) ships inside the app. MUST precede codesign.
-./scripts/embed-model.sh "$APP_CONTENTS/Resources"
+# 3d) The speech model is NOT bundled: the app downloads it once on first launch, pinned to a tested
+#     Hugging Face commit (BetterVoiceCore/ModelManifest.swift). Clear any model left by older builds.
+rm -rf "$APP_CONTENTS/Resources/Models"
 
 # 4) Codesign (inside-out: framework first — it contains embedded
 #    XPCServices/Autoupdate/Updater.app — then the main executable, then the outer app).

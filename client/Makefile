@@ -66,8 +66,8 @@ bundle: build
 		exit 1; }
 	@rm -rf $(APP_RESOURCES)/mlx-swift_Cmlx.bundle
 	@cp -R $(BIN_PATH)/mlx-swift_Cmlx.bundle $(APP_RESOURCES)/
-	@# The speech model ships inside the app (Contents/Resources/Models). Must precede codesign.
-	@./scripts/embed-model.sh $(APP_RESOURCES)
+	@# The speech model is not in the bundle: the app downloads it on first launch (CohereModelDownloader).
+	@rm -rf $(APP_RESOURCES)/Models
 	@# Shortcuts/Spotlight actions (Sources/Intents): Xcode's metadata step, which swift build skips.
 	@./scripts/appintents-metadata.sh $(CONFIG) $(APP_RESOURCES)
 	@rm -rf $(APP_FRAMEWORKS)/Sparkle.framework

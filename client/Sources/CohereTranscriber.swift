@@ -7,9 +7,11 @@ import BetterVoiceCore
 
 /// Cohere Transcribe 2 Nano (450M, 8-bit, ~0.56 GB) on MLX, in-process: the app's speech engine.
 ///
-/// The model ships inside the app (`Contents/Resources/Models/<folder>`), so there is no download and
-/// no model setting. Development runs outside a bundle (`swift run`, the bench) fall back to the
-/// same folder under the oMLX models root.
+/// The model downloads once on first launch from Hugging Face, pinned to a tested commit
+/// (`CohereModelDownloader`, `ModelManifest`); `AsrModelStore` owns the download's state, which the
+/// menu bar, onboarding and the dictation gate read through `phase`. There is no model setting.
+/// Dev builds and runs outside a bundle (`swift run`, the bench) use the same folder under the
+/// oMLX or ~/models roots when present, so development never needs the download.
 ///
 /// ## Why this is an actor with its own queue
 /// `CohereTranscribe2Model.generate` is synchronous and blocks its thread for the whole call. The
@@ -33,7 +35,7 @@ actor CohereTranscriber: SpeechEngine {
     static let shared = CohereTranscriber()
 
     nonisolated var engineID: String { SpeechEngineKind.cohereNano.rawValue }
-    nonisolated var activity: String? { nil }
+    nonisolated var activity: String? { downloader.activity }
     /// A 20 s utterance window decodes in well under 200 ms on Apple silicon, so the preview can
     /// re-run on every pause without queueing passes behind each other.
     nonisolated var supportsLivePreview: Bool { true }
@@ -41,6 +43,14 @@ actor CohereTranscriber: SpeechEngine {
 
     private let queue = DispatchSerialQueue(label: "com.baselinemakes.bettervoice.cohere", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private let downloader: CohereModelDownloader
+    private let store: AsrModelStore
+
+    init(downloader: CohereModelDownloader = CohereModelDownloader()) {
+        self.downloader = downloader
+        self.store = AsrModelStore(downloader: downloader)
+    }
 
     private var model: CohereTranscribe2Model?
     /// In-flight load shared by concurrent callers (launch warm-up racing a first dictation).
@@ -59,7 +69,7 @@ actor CohereTranscriber: SpeechEngine {
     var isReady: Bool { model != nil }
 
     var phase: AsrModelPhase {
-        get async { CohereModel.directory() != nil ? .installed : .notInstalled }
+        get async { CohereModel.developmentDirectory() != nil ? .installed : await store.phase }
     }
 
     func setBlockTargetSeconds(_ seconds: TimeInterval) {
@@ -68,7 +78,21 @@ actor CohereTranscriber: SpeechEngine {
 
     // MARK: - Prepare / unload
 
+    /// Download the model if it is not on disk yet (about 570 MB, once), then load it. Idempotent
+    /// and single-flighted by `AsrModelStore`, so the launch warm-up and a first use share one fetch.
     func prepare(progress: (@Sendable (Double) -> Void)? = nil) async throws {
+        if CohereModel.developmentDirectory() == nil {
+            let poller = progress.map { progress in
+                Task { [store] in
+                    while !Task.isCancelled {
+                        if case .downloading(let fraction) = await store.phase { progress(fraction) }
+                        try? await Task.sleep(for: .milliseconds(200))
+                    }
+                }
+            }
+            defer { poller?.cancel() }
+            try await store.prepare()
+        }
         _ = try await loadedModel()
     }
 
@@ -309,28 +333,40 @@ enum CohereLimits {
     static let minimumSamples = 4_000
 }
 
-/// Where the model is. Bundled first; the oMLX models root for development runs outside a bundle.
+/// Where the model is: the downloaded install, or for development a local copy of the same folder.
 enum CohereModel {
-    static let folderName = "cohere-transcribe-2.0-nano-8bit"
+    static let manifest = ModelManifest.cohereTranscribe2Nano
+    static var folderName: String { manifest.folderName }
+    static var installDirectory: URL { CohereModelDownloader.defaultModelsRoot.appendingPathComponent(folderName) }
 
-    static var searched: [URL] {
-        var urls: [URL] = []
-        if let resources = Bundle.main.resourceURL {
-            urls.append(resources.appendingPathComponent("Models").appendingPathComponent(folderName))
-        }
+    /// Local copies for development: dev-channel bundles and runs outside a bundle only, so a release
+    /// install always runs the pinned download. `BV_FORCE_MODEL_DOWNLOAD=1` turns them off to test
+    /// the first-run download on a machine that has them.
+    static var developmentCandidates: [URL] {
+        let id = Bundle.main.bundleIdentifier
+        let isDevelopment = id == nil || id!.hasSuffix(".dev") || Bundle.main.bundleURL.pathExtension != "app"
+        guard isDevelopment, ProcessInfo.processInfo.environment["BV_FORCE_MODEL_DOWNLOAD"] != "1" else { return [] }
         let home = FileManager.default.homeDirectoryForCurrentUser
-        urls.append(home.appendingPathComponent(".omlx/models/mlx-community").appendingPathComponent(folderName))
-        urls.append(home.appendingPathComponent("models/llm/mlx-community").appendingPathComponent(folderName))
-        return urls
+        return [
+            home.appendingPathComponent(".omlx/models/mlx-community").appendingPathComponent(folderName),
+            home.appendingPathComponent("models/llm/mlx-community").appendingPathComponent(folderName),
+        ]
     }
 
-    static func directory() -> URL? {
-        searched.first { url in
+    static var searched: [URL] { [installDirectory] + developmentCandidates }
+
+    static func developmentDirectory() -> URL? {
+        developmentCandidates.first { url in
             let fm = FileManager.default
             return fm.fileExists(atPath: url.appendingPathComponent("config.json").path)
                 && fm.fileExists(atPath: url.appendingPathComponent("model.safetensors").path)
                 && fm.fileExists(atPath: url.appendingPathComponent("tokenizer.json").path)
         }
+    }
+
+    static func directory() -> URL? {
+        if CohereModelDownloader.isInstalled(manifest, at: installDirectory) { return installDirectory }
+        return developmentDirectory()
     }
 }
 

@@ -51,6 +51,13 @@ enum BenchEntry {
             return true
         }
 
+        if args.contains("--bench-model-download") {
+            runAccessory { finish in
+                Task { await ModelDownloadBench.run(); finish() }
+            }
+            return true
+        }
+
         if args.contains("--bench-live") {
             runAccessory { finish in
                 Task { await LiveBench.run(); finish() }
