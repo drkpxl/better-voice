@@ -69,6 +69,33 @@ struct ImmediateToggle: View {
     }
 }
 
+/// A segmented choice bound directly to a top-level string preference, saved on change.
+struct ImmediateChoice: View {
+    let title: String
+    let key: String
+    let options: [(value: String, label: String)]
+    @State private var selection: String
+
+    init(_ title: String, key: String, default defaultValue: String, options: [(value: String, label: String)]) {
+        self.title = title
+        self.key = key
+        self.options = options
+        _selection = State(initialValue: RuntimeConfig.shared.string(key) ?? defaultValue)
+    }
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            ForEach(options, id: \.value) { option in
+                Text(option.label).tag(option.value)
+            }
+        }
+        .pickerStyle(.segmented)
+        .onChange(of: selection) { _, newValue in
+            RuntimeConfig.shared.updateTopLevel(key, newValue)
+        }
+    }
+}
+
 /// The speech-language picker. Applies immediately (it changes how the next dictation is
 /// transcribed, not a draft the Save button should hold).
 struct SpeechLanguagePicker: View {

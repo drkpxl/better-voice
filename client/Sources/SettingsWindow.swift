@@ -173,6 +173,12 @@ struct SettingsContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ImmediateToggle(t("Show live transcript while dictating"), key: "live_preview", default: true)
+                ImmediateChoice(t("Live transcript position"), key: "live_preview_position",
+                                default: LivePreviewPlacement.default.rawValue,
+                                options: [("top", t("Top")), ("middle", t("Middle")), ("bottom", t("Bottom"))])
+                ImmediateChoice(t("Live transcript appearance"), key: "live_preview_appearance",
+                                default: LivePreviewAppearance.default.rawValue,
+                                options: [("system", t("System")), ("light", t("Light")), ("dark", t("Dark"))])
                 ImmediateToggle(t("Remove filler words (um, uh)"), key: "strip_fillers", default: true)
             }
             Section(t("Language")) {

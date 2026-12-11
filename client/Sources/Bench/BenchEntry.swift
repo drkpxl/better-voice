@@ -26,10 +26,14 @@ enum BenchEntry {
         let args = CommandLine.arguments
 
         if let i = args.firstIndex(of: "--bench-hud"), i + 1 < args.count {
-            RecordingIndicator.renderPreviewSnapshot(
-                committed: "In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposits in all the banks of the country.",
-                provisional: "What then happened during the last few days of February? Because of undermined confidence on the part of the",
-                to: URL(fileURLWithPath: args[i + 1]))
+            // Writes <path>-light.png and <path>-dark.png.
+            for appearance in [LivePreviewAppearance.light, .dark] {
+                RecordingIndicator.renderPreviewSnapshot(
+                    committed: "In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposits in all the banks of the country.",
+                    provisional: "What then happened during the last few days of February? Because of undermined confidence on the part of the",
+                    appearance: appearance,
+                    to: URL(fileURLWithPath: args[i + 1] + "-\(appearance.rawValue).png"))
+            }
             return true
         }
 

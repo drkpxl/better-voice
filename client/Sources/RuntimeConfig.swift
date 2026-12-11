@@ -41,6 +41,21 @@ final class RuntimeConfig {
         values["live_preview"] as? Bool ?? true
     }
 
+    /// Where the live transcript bubble sits: top, middle, or bottom (just above the Dock).
+    var livePreviewPlacement: LivePreviewPlacement {
+        LivePreviewPlacement.resolve(values["live_preview_position"] as? String)
+    }
+
+    /// Light, dark, or follow the system.
+    var livePreviewAppearance: LivePreviewAppearance {
+        LivePreviewAppearance.resolve(values["live_preview_appearance"] as? String)
+    }
+
+    /// A top-level string preference by key.
+    func string(_ key: String) -> String? {
+        values[key] as? String
+    }
+
     /// Whether a live meeting recording asks "stop recording?" after a stretch with no speech on
     /// either track (`MeetingSilenceWatcher`). Never stops anything by itself. Defaults on.
     var askToStopOnSilenceEnabled: Bool {

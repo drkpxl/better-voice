@@ -126,13 +126,13 @@ final class RecordingIndicator {
         guard !(committed.isEmpty && provisional.isEmpty) else { hidePreview(); return }
         guard previewPanel == nil else { return }
 
+        // Read per dictation, so a change in Settings applies to the next one.
+        let config = RuntimeConfig.shared
+        state.previewAppearance = config.livePreviewAppearance
         let size = Self.previewSize
-        let frame = NSRect(
-            x: hud.frame.midX - size.width / 2,
-            y: hud.frame.minY - size.height - 8,
-            width: size.width,
-            height: size.height
-        )
+        let screen = hud.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? hud.frame
+        let frame = config.livePreviewPlacement.frame(size: size, visible: visible, indicator: hud.frame)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.level = .screenSaver
         panel.isOpaque = false
@@ -259,6 +259,7 @@ private final class RecordingIndicatorState {
     /// utterance's current guess. Both empty when there is none.
     var previewCommitted = ""
     var previewProvisional = ""
+    var previewAppearance: LivePreviewAppearance = .default
 }
 
 // MARK: - Content
@@ -310,13 +311,14 @@ private struct RecordingIndicatorContentView: View {
 #if BENCH
 extension RecordingIndicator {
     /// Render the live-transcript bubble offscreen to a PNG (headless visual check).
-    static func renderPreviewSnapshot(committed: String, provisional: String, to url: URL) {
+    static func renderPreviewSnapshot(committed: String, provisional: String, appearance: LivePreviewAppearance, to url: URL) {
         let state = RecordingIndicatorState()
         state.previewCommitted = committed
         state.previewProvisional = provisional
+        state.previewAppearance = appearance
         let view = LivePreviewView(state: state)
             .frame(width: previewSize.width, height: previewSize.height)
-            .background(Color(white: 0.92))
+            .background(Color(white: 0.5))
         let renderer = ImageRenderer(content: view)
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
@@ -326,35 +328,50 @@ extension RecordingIndicator {
 }
 #endif
 
-/// The live transcript bubble under the HUD: the last few lines of what's been heard, newest at the
-/// end (head-truncated, so the start falls away as you keep talking). Locked text is solid white; the
+/// The live transcript bubble: the last few lines of what's been heard, newest at the end
+/// (head-truncated, so the start falls away as you keep talking). Locked text is full strength; the
 /// open utterance is lighter because the next pass may still revise it.
+///
+/// Light: dark graphite on linen. Dark: white on near-black. Quiet on purpose, so it reads without
+/// pulling the eye away from the text field.
 private struct LivePreviewView: View {
     let state: RecordingIndicatorState
+    @Environment(\.colorScheme) private var systemScheme
+
+    private var isDark: Bool { state.previewAppearance.isDark(systemIsDark: systemScheme == .dark) }
+
+    private var ink: Color {
+        isDark ? .white : Color(red: 0x2a / 255, green: 0x2a / 255, blue: 0x2d / 255)       // graphite
+    }
+    private var paper: Color {
+        isDark ? Color(red: 0x10 / 255, green: 0x10 / 255, blue: 0x11 / 255)                // near-black
+               : Color(red: 0xf4 / 255, green: 0xef / 255, blue: 0xe4 / 255)                // linen
+    }
+    private var edge: Color { isDark ? .white.opacity(0.10) : .black.opacity(0.10) }
 
     private var text: Text {
         let committed = state.previewCommitted
         let provisional = state.previewProvisional
         let gap = (!committed.isEmpty && !provisional.isEmpty) ? " " : ""
-        return Text(committed).foregroundStyle(.white)
-            + Text(gap + provisional).foregroundStyle(.white.opacity(0.62))
+        return Text(committed).foregroundStyle(ink)
+            + Text(gap + provisional).foregroundStyle(ink.opacity(isDark ? 0.55 : 0.5))
     }
 
     var body: some View {
         text
-            .font(.system(size: 13, weight: .medium))
+            .font(.system(size: 13, weight: .regular))
+            .lineSpacing(2)
             .lineLimit(4)
             .truncationMode(.head)
             .multilineTextAlignment(.leading)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            // Solid brand purple, not glass: glass over a light desktop read as white-on-gray.
-            // White on the brand's deep purple (#5847d6) is 6.4:1.
             .background(
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(nsColor: NSColor(srgbRed: 0x58 / 255, green: 0x47 / 255, blue: 0xd6 / 255, alpha: 0.96)))
-                    .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(paper.opacity(0.97))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 1))
+                    .shadow(color: .black.opacity(isDark ? 0.35 : 0.15), radius: 10, y: 3)
             )
             .padding(6)   // room for the shadow inside the panel
             .animation(.easeOut(duration: 0.12), value: state.previewProvisional)
