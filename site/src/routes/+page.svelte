@@ -26,6 +26,13 @@
 	<meta property="og:description" content={description} />
 	<meta property="og:url" content={siteUrl} />
 	<meta property="og:image" content={`${siteUrl}og.png`} />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta
+		property="og:image:alt"
+		content="Better Voice: Talk. It types. Free dictation and meeting notes for your Mac."
+	/>
+	<meta name="twitter:image" content={`${siteUrl}og.png`} />
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
