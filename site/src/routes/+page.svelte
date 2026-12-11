@@ -11,9 +11,9 @@
 	let hero: HTMLElement;
 	let heroBubble: HTMLElement;
 	let mainBubble: HTMLElement;
-	let replay: HTMLButtonElement;
+	let screen: HTMLElement;
 
-	onMount(() => startPage({ hero, heroBubble, mainBubble, replay }));
+	onMount(() => startPage({ hero, heroBubble, mainBubble, screen }));
 </script>
 
 <svelte:head>
@@ -49,7 +49,8 @@
 						<a class="btn btn-ghost" href="#t-live">See it work</a>
 					</div>
 					<p class="cta-meta">
-						Free · {download.minMacOS} or later · Mac with Apple silicon · {download.size}
+						Free · {download.minMacOS} or later · Mac with Apple silicon · {download.size}, including
+						the transcription model
 					</p>
 				</div>
 				<div class="hero-bubble">
@@ -72,13 +73,26 @@
 				still change are a shade lighter, so you always know where things stand.
 			</p>
 			<div class="bubble tall" bind:this={mainBubble} aria-hidden="true"><div class="inner"></div></div>
-			<div class="demo-controls">
-				<button class="btn btn-ghost btn-sm" type="button" bind:this={replay}>Replay</button>
-				<span class="cap" style="margin:0">A real recording, played through Better Voice.</span>
-			</div>
-			<p class="small" style="margin-top:20px">
-				You choose where it shows up on your screen, and whether it's light or dark.
-			</p>
+
+			<figure class="screen-demo">
+				<div class="screen" bind:this={screen} data-pos="bottom" data-look="light" aria-hidden="true">
+					<div class="menubar"></div>
+					<div class="win">
+						<div class="win-bar"><i></i><i></i><i></i></div>
+						<p class="win-text">Hi team, quick update on the launch<span class="caret"></span></p>
+					</div>
+					<div class="mini"><span class="m-lock">Hi team, quick update on the</span> <span class="m-prog">launch</span></div>
+					<div class="dock"></div>
+				</div>
+				<figcaption>
+					<span class="pos-labels" aria-hidden="true"
+						><span data-p="top">Top</span><span data-p="middle">Middle</span><span data-p="bottom"
+							>Bottom</span
+						></span
+					>
+					Put the live transcript at the top, middle or bottom of your screen, in light or dark.
+				</figcaption>
+			</figure>
 		</div>
 	</section>
 
@@ -93,7 +107,7 @@
 				It works in any app. If you'd rather, hold the key while you talk and let go when you're
 				done.
 			</p>
-			<ul class="facts">
+			<ul class="facts bullets">
 				<li>
 					<strong>Wandered off mid-sentence?</strong> If you click into another window while you're
 					talking, your words still go back to where you started.
@@ -125,7 +139,7 @@
 					<p class="tx">Thanks for making time. I want to get through the launch checklist first.</p>
 				</div>
 				<div class="line">
-					<div class="sp">Maya<span>00:11</span></div>
+					<div class="sp">Carol<span>00:11</span></div>
 					<p class="tx">Sounds good. The download page is the last open item.</p>
 				</div>
 				<div class="line">
@@ -133,9 +147,8 @@
 					<p class="tx">Let's look at that now.</p>
 				</div>
 			</div>
-			<p class="cap">Illustration. Made-up meeting.</p>
-
-			<ul class="facts">
+			<h3>Made for real meetings</h3>
+			<ul class="facts bullets">
 				<li>
 					Works with whatever you meet on: Zoom, Google Meet, Teams, FaceTime or a phone call
 					through your Mac.

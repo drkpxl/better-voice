@@ -1,21 +1,28 @@
 /** The page's motion: sections settle from the lighter "still listening" colour as they scroll in,
- *  the headline types itself, and two bubbles replay real Better Voice output with its revisions.
- *  Everything is in the HTML first; this only animates it. Reduced motion shows final text. */
+ *  the headline types itself, two bubbles play a made-up meeting the way Better Voice revises a
+ *  live transcript, and a small screen shows where the transcript can sit. Everything is in the
+ *  HTML first; this only animates it. Reduced motion shows final text. */
 
-// Real output from Better Voice replaying a test recording, frame by frame as it revised.
+// A made-up product meeting, frame by frame: each frame is what the live transcript shows after a
+// pause, so a word can change once the rest of the sentence arrives.
+const HERO = [
+	'Can we move the demo to',
+	'Can we move the demo to Thursday? The new dash',
+	"Can we move the demo to Thursday? The new dashboard isn't ready yet."
+];
 const S1 = [
-	'In other words, the total amount',
-	'In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposit',
-	'In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposits in all the banks of the country.'
+	'The beta feedback on Trellis',
+	'The beta feedback on Trellis has been mostly positive, but people say the ex port',
+	"The beta feedback on Trellis has been mostly positive, but people say the export button is hard to find."
 ];
 const S2 = [
-	'Because of undermining',
-	'Because of undermined conflict?',
-	'Because of undermined confidence on the part of the public,'
+	'Three customers asked for dark',
+	'Three customers asked for dark mowed',
+	'Three customers asked for dark mode and faster search.'
 ];
 const S3 = [
-	'…turn bank deposits into currency or goods.',
-	'…turn bank deposits into currency or gold.'
+	"Let's fix the price in page",
+	"Let's fix the pricing page before launch on the 4th."
 ];
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -84,7 +91,7 @@ export function startPage(els: {
 	hero: HTMLElement;
 	heroBubble: HTMLElement;
 	mainBubble: HTMLElement;
-	replay: HTMLButtonElement;
+	screen: HTMLElement;
 }) {
 	const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const root = document.documentElement;
@@ -135,29 +142,48 @@ export function startPage(els: {
 	const FINAL = [S1[2], S2[2], S3[1]];
 
 	if (reduce) {
-		heroB.showFinal([S2[2]]);
+		heroB.showFinal([HERO[HERO.length - 1]]);
 		mainB.showFinal(FINAL);
-		els.replay.hidden = true;
 		return () => window.removeEventListener('scroll', reveal);
 	}
+
+	// The small screen cycles the live transcript through its positions, then flips light/dark.
+	const looks: [string, string][] = [
+		['bottom', 'light'],
+		['middle', 'light'],
+		['top', 'light'],
+		['bottom', 'dark'],
+		['middle', 'dark'],
+		['top', 'dark']
+	];
+	let look = 0;
+	const cycle = window.setInterval(() => {
+		look = (look + 1) % looks.length;
+		els.screen.dataset.pos = looks[look][0];
+		els.screen.dataset.look = looks[look][1];
+	}, 2600);
 
 	(async () => {
 		await sleep(900);
 		while (alive) {
 			const tok = ++heroB.token;
 			heroB.clear();
-			await heroB.play(S2, tok, 150, 650);
+			await heroB.play(HERO, tok, 150, 650);
 			await sleep(5000);
 		}
 	})();
 
+	// Plays the meeting, holds the finished text, then starts over.
 	const playMain = () => {
 		const tok = ++mainB.token;
-		mainB.clear();
 		(async () => {
-			if (!(await mainB.play(S1, tok, 70, 700))) return;
-			if (!(await mainB.play(S2, tok, 70, 700))) return;
-			await mainB.play(S3, tok, 70, 700);
+			while (mainB.token === tok) {
+				mainB.clear();
+				if (!(await mainB.play(S1, tok, 70, 700))) return;
+				if (!(await mainB.play(S2, tok, 70, 700))) return;
+				if (!(await mainB.play(S3, tok, 70, 700))) return;
+				await sleep(4000);
+			}
 		})();
 	};
 	let started = false;
@@ -172,16 +198,13 @@ export function startPage(els: {
 	};
 	window.addEventListener('scroll', check, { passive: true });
 	check();
-	els.replay.addEventListener('click', () => {
-		started = true;
-		playMain();
-	});
 
 	return () => {
 		alive = false;
 		heroB.token++;
 		mainB.token++;
 		timers.forEach(clearTimeout);
+		clearInterval(cycle);
 		window.removeEventListener('scroll', reveal);
 		window.removeEventListener('resize', reveal);
 		window.removeEventListener('scroll', check);
