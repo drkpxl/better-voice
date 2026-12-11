@@ -115,7 +115,8 @@ final class RecordingIndicator {
     // MARK: - Live transcript
 
     private var previewPanel: NSPanel?
-    fileprivate static let previewSize = NSSize(width: 520, height: 104)
+    /// About six lines of text; longer dictations scroll, following the newest line.
+    fileprivate static let previewSize = NSSize(width: 560, height: 148)
 
     /// Show (or update) the live transcript under the HUD: `committed` is locked text, `provisional`
     /// the open utterance's current guess, which may still change. Both empty hides it.
@@ -139,7 +140,9 @@ final class RecordingIndicator {
         panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary]
-        panel.ignoresMouseEvents = true
+        // Takes scroll-wheel input so you can scroll back through a long dictation. Non-activating:
+        // clicking it never takes focus from the app you are dictating into.
+        panel.ignoresMouseEvents = false
         let host = NSHostingView(rootView: LivePreviewView(state: state))
         host.frame = NSRect(origin: .zero, size: size)
         panel.contentView = host
@@ -310,38 +313,60 @@ private struct RecordingIndicatorContentView: View {
 
 #if BENCH
 extension RecordingIndicator {
-    /// Render the live-transcript bubble offscreen to a PNG (headless visual check).
-    static func renderPreviewSnapshot(committed: String, provisional: String, appearance: LivePreviewAppearance, to url: URL) {
+    /// Render the live-transcript bubble in a real (off-screen) window and save PNGs: one with the
+    /// initial text, one after `more` is appended, to check it follows the newest line.
+    static func renderPreviewSnapshot(committed: String, provisional: String, more: String,
+                                      appearance: LivePreviewAppearance, to base: String) async {
         let state = RecordingIndicatorState()
         state.previewCommitted = committed
         state.previewProvisional = provisional
         state.previewAppearance = appearance
-        let view = LivePreviewView(state: state)
-            .frame(width: previewSize.width, height: previewSize.height)
-            .background(Color(white: 0.5))
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = 2
-        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else { return }
-        try? png.write(to: url)
+        let size = previewSize
+        let host = NSHostingView(rootView: LivePreviewView(state: state).background(Color(white: 0.5)))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: size.width, height: size.height),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderFrontRegardless()
+        func capture(_ suffix: String) {
+            host.layoutSubtreeIfNeeded()
+            guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: base + suffix))
+        }
+        try? await Task.sleep(for: .milliseconds(400))
+        capture("-\(appearance.rawValue)-1.png")
+        state.previewCommitted = committed + " " + provisional
+        state.previewProvisional = more
+        try? await Task.sleep(for: .milliseconds(600))
+        capture("-\(appearance.rawValue)-2.png")
+        window.close()
     }
 }
 #endif
 
-/// The live transcript bubble: the last few lines of what's been heard, newest at the end
-/// (head-truncated, so the start falls away as you keep talking). Locked text is full strength; the
-/// open utterance is lighter because the next pass may still revise it.
+/// The live transcript bubble. Short text sits at the bottom; once it overflows (about six lines)
+/// it scrolls, following the newest line. Scrolling up with the trackpad pauses the following so you
+/// can read back; scrolling to the bottom again resumes it. Locked text is full strength; the open
+/// utterance is a little lighter because the next pass may still revise it.
 ///
-/// Light: dark graphite on linen. Dark: white on near-black. Quiet on purpose, so it reads without
-/// pulling the eye away from the text field.
+/// Light: dark graphite on linen. Dark: white on near-black.
 private struct LivePreviewView: View {
     let state: RecordingIndicatorState
     @Environment(\.colorScheme) private var systemScheme
+    @State private var following = true
+    @State private var atBottom = true
 
     private var isDark: Bool { state.previewAppearance.isDark(systemIsDark: systemScheme == .dark) }
 
     private var ink: Color {
         isDark ? .white : Color(red: 0x2a / 255, green: 0x2a / 255, blue: 0x2d / 255)       // graphite
+    }
+    /// The in-progress text: clearly a step lighter than locked text, still easy to read
+    /// (about 9:1 on linen, 12:1 on near-black).
+    private var pencil: Color {
+        isDark ? Color(white: 0.80) : Color(red: 0x4a / 255, green: 0x4a / 255, blue: 0x50 / 255)
     }
     private var paper: Color {
         isDark ? Color(red: 0x10 / 255, green: 0x10 / 255, blue: 0x11 / 255)                // near-black
@@ -349,34 +374,66 @@ private struct LivePreviewView: View {
     }
     private var edge: Color { isDark ? .white.opacity(0.10) : .black.opacity(0.10) }
 
+    private var fullText: String { state.previewCommitted + "\u{1}" + state.previewProvisional }
+
     private var text: Text {
         let committed = state.previewCommitted
         let provisional = state.previewProvisional
         let gap = (!committed.isEmpty && !provisional.isEmpty) ? " " : ""
         return Text(committed).foregroundStyle(ink)
-            + Text(gap + provisional).foregroundStyle(ink.opacity(isDark ? 0.55 : 0.5))
+            + Text(gap + provisional).foregroundStyle(pencil)
     }
 
     var body: some View {
-        text
-            .font(.system(size: 13, weight: .regular))
-            .lineSpacing(2)
-            .lineLimit(4)
-            .truncationMode(.head)
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(paper.opacity(0.97))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 1))
-                    .shadow(color: .black.opacity(isDark ? 0.35 : 0.15), radius: 10, y: 3)
+        ScrollViewReader { proxy in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 0) {
+                    text
+                        .font(.system(size: 13, weight: .regular))
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(height: 1).id(Self.end)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+            }
+            .scrollIndicators(.automatic)
+            // Short text sits at the bottom edge, like a live feed.
+            .defaultScrollAnchor(.bottom)
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 6
+            } action: { _, bottom in
+                atBottom = bottom
+            }
+            .onScrollPhaseChange { _, phase in
+                // Only a user's scroll changes whether we follow: scrolled up pauses, back down resumes.
+                if phase == .idle { following = atBottom }
+            }
+            .onChange(of: fullText) {
+                guard following else { return }
+                proxy.scrollTo(Self.end, anchor: .bottom)
+            }
+            // A soft fade at the top edge once text has scrolled under it.
+            .mask(
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+                    Rectangle()
+                }
             )
-            .padding(6)   // room for the shadow inside the panel
-            .animation(.easeOut(duration: 0.12), value: state.previewProvisional)
-            .accessibilityHidden(true)   // announced via the HUD, not read on every update
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(paper.opacity(0.97))
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(edge, lineWidth: 1))
+                .shadow(color: .black.opacity(isDark ? 0.35 : 0.15), radius: 10, y: 3)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .padding(6)   // room for the shadow inside the panel
+        .accessibilityHidden(true)   // announced via the HUD, not read on every update
     }
+
+    private static let end = "live-preview-end"
 }
 
 // MARK: - Waveform (ported from FreeFlow, MIT)

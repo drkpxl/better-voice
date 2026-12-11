@@ -26,13 +26,20 @@ enum BenchEntry {
         let args = CommandLine.arguments
 
         if let i = args.firstIndex(of: "--bench-hud"), i + 1 < args.count {
-            // Writes <path>-light.png and <path>-dark.png.
-            for appearance in [LivePreviewAppearance.light, .dark] {
-                RecordingIndicator.renderPreviewSnapshot(
-                    committed: "In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposits in all the banks of the country.",
-                    provisional: "What then happened during the last few days of February? Because of undermined confidence on the part of the",
-                    appearance: appearance,
-                    to: URL(fileURLWithPath: args[i + 1] + "-\(appearance.rawValue).png"))
+            // Writes <path>-{light,dark}-{1,2}.png: a long dictation, then after more arrives.
+            let base = args[i + 1]
+            let committed = "In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposits in all the banks of the country. What then happened during the last few days of February and the first few days of March? Because of undermined confidence on the part of the public, there was a general rush by a large portion of our population to turn bank deposits into currency or gold."
+            runAccessory { finish in
+                Task { @MainActor in
+                    for appearance in [LivePreviewAppearance.light, .dark] {
+                        await RecordingIndicator.renderPreviewSnapshot(
+                            committed: committed,
+                            provisional: "A rush so great that the soundest banks couldn't get enough currency to meet the demand.",
+                            more: "The reason for this was that on the spur of the moment it was, of course, impossible to sell perfectly sound assets of a bank and convert them into cash. LAST LINE HERE.",
+                            appearance: appearance, to: base)
+                    }
+                    finish()
+                }
             }
             return true
         }
