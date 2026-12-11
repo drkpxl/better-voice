@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.2.2</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>11</string>
+	<string>12</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>NSAppTransportSecurity</key>
@@ -36,6 +36,6 @@
 	<key>SUFeedURL</key>
 	<string>https://voice.baselinemakes.com/appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>XUc6FvR9apW3YwfrFZDx7xwExmHiXLTrHhdGeIES32A=</string>
+	<string>63+Vm9l2D3wliCHgnFhBsSXWwLEtVAuetC86EECiclY=</string>
 </dict>
 </plist>
