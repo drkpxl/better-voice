@@ -4,8 +4,8 @@ import { base } from '$app/paths';
  *  page leaves the version out rather than show a placeholder. `latest` is the alias
  *  client/scripts/release.sh copies the newest DMG over. */
 export const download = {
-	version: null as string | null,
+	version: '2.0.0' as string | null,
 	url: `${base}/downloads/BetterVoice2-latest.dmg`,
 	minMacOS: 'macOS 26 Tahoe',
-	size: 'about 600 MB'
+	size: 'about 20 MB'
 };
