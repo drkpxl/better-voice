@@ -13,7 +13,7 @@ let package = Package(
         // what we depend on, and a bump must be re-measured. Needs a Swift >= 6.3 toolchain to read
         // the MLX manifests (this manifest can stay at tools 6.2) and the Xcode Metal Toolchain
         // component, because `swift build` compiles MLX's shaders into mlx-swift_Cmlx.bundle.
-        .package(url: "https://github.com/Blaizzy/mlx-audio-swift", exact: "0.2.1"),
+        .package(url: "https://github.com/Blaizzy/mlx-audio-swift", exact: "0.2.2"),
         .package(url: "https://github.com/ml-explore/mlx-swift", from: "0.33.0")
     ],
     targets: [

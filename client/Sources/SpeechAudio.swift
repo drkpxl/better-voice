@@ -1,13 +1,13 @@
 @preconcurrency import AVFoundation
 import Foundation
 
-/// Audio in the one shape Whisper reads: 16 kHz, mono, `Float`.
+/// Audio in the one shape the speech model reads: 16 kHz, mono, `Float`.
 ///
 /// Two entry points, both producing a single `[Float]` and no intermediate copy of the whole
 /// recording beyond the one being built: a decoded file (chunked read, so an hour-long file never
 /// exists as a second full-size buffer) and a `CapturedAudio` buffer from the microphone (native
 /// rate, `Int16` or `Float32`, interleaved or not, any channel count).
-enum WhisperAudio {
+enum SpeechAudio {
     static let sampleRate = 16_000
 
     // MARK: - Files
@@ -108,13 +108,13 @@ final class MonoResampler {
 
     init(inputRate: Double) throws {
         guard let input = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: inputRate, channels: 1, interleaved: false),
-              let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(WhisperAudio.sampleRate), channels: 1, interleaved: false) else {
+              let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(SpeechAudio.sampleRate), channels: 1, interleaved: false) else {
             throw TranscriptionError.engineFailure("unsupported sample rate \(inputRate)")
         }
         inputFormat = input
         outputFormat = output
         ratio = output.sampleRate / input.sampleRate
-        if inputRate == Double(WhisperAudio.sampleRate) {
+        if inputRate == Double(SpeechAudio.sampleRate) {
             converter = nil
         } else {
             guard let made = AVAudioConverter(from: input, to: output) else {

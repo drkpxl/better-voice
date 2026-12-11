@@ -9,7 +9,7 @@ import BetterVoiceCore
 /// result screen would show (`TranscriptDocument`), so the whole pipeline can be checked headlessly.
 ///
 /// Usage:
-///   BetterVoice2 --bench-meeting <audio-file> [--engine whisper-large-v3-turbo] [--locale zh-CN] [--single]
+///   BetterVoice2 --bench-meeting <audio-file> [--locale zh-CN] [--single]
 ///                [--workspace <dir>] [--output result.json] [--markdown transcript.md]
 ///   BetterVoice2 --bench-meeting --batch <manifest.jsonl> [--output-dir results/]
 ///                [--locale zh-CN] [--single] [--workspace <dir>]
@@ -64,7 +64,7 @@ enum ImportBenchmark {
         print("Audio: \(audioPath)")
         print("Locale: \(locale ?? "(auto)")")
         print("Mode: \(single ? "single" : "multi")")
-        print("Engine: \(SpeechEngines.selectedKind.rawValue)")
+        print("Engine: \(SpeechEngines.current.engineID)")
 
         let startTime = CFAbsoluteTimeGetCurrent()
         do {

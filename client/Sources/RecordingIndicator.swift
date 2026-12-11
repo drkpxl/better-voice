@@ -44,7 +44,8 @@ final class RecordingIndicator {
         if wasEmpty {
             normalizer.reset()
             state.audioLevel = 0
-            state.previewText = ""
+            state.previewCommitted = ""
+            state.previewProvisional = ""
             announce(t("Recording"))
         }
         ensureWindow()
@@ -114,13 +115,15 @@ final class RecordingIndicator {
     // MARK: - Live transcript
 
     private var previewPanel: NSPanel?
-    private static let previewSize = NSSize(width: 440, height: 56)
+    fileprivate static let previewSize = NSSize(width: 520, height: 104)
 
-    /// Show (or update) the live transcript under the HUD. Empty text hides it.
-    func setPreview(_ text: String) {
+    /// Show (or update) the live transcript under the HUD: `committed` is locked text, `provisional`
+    /// the open utterance's current guess, which may still change. Both empty hides it.
+    func setPreview(committed: String, provisional: String) {
         guard let hud = window else { return }
-        state.previewText = text
-        guard !text.isEmpty else { hidePreview(); return }
+        state.previewCommitted = committed
+        state.previewProvisional = provisional
+        guard !(committed.isEmpty && provisional.isEmpty) else { hidePreview(); return }
         guard previewPanel == nil else { return }
 
         let size = Self.previewSize
@@ -150,7 +153,8 @@ final class RecordingIndicator {
     }
 
     private func hidePreview() {
-        state.previewText = ""
+        state.previewCommitted = ""
+        state.previewProvisional = ""
         guard let panel = previewPanel else { return }
         panel.orderOut(nil)
         panel.contentView = nil
@@ -251,8 +255,10 @@ private final class RecordingIndicatorState {
     /// that point -- no audio is arriving -- so the bars switch to a "working" sweep instead of
     /// sitting frozen, which is what "stopped updating" would otherwise look like.
     var isTranscribing = false
-    /// Live transcript while recording (see `LiveDictationPreview`); empty when there is none.
-    var previewText = ""
+    /// Live transcript while recording (see `LiveDictationPreview`): locked text, then the open
+    /// utterance's current guess. Both empty when there is none.
+    var previewCommitted = ""
+    var previewProvisional = ""
 }
 
 // MARK: - Content
@@ -301,21 +307,48 @@ private struct RecordingIndicatorContentView: View {
     }
 }
 
-/// The live transcript bubble under the HUD: the last two lines of what's been heard, newest at
-/// the end (head-truncated, so the start falls away as you keep talking).
+#if BENCH
+extension RecordingIndicator {
+    /// Render the live-transcript bubble offscreen to a PNG (headless visual check).
+    static func renderPreviewSnapshot(committed: String, provisional: String, to url: URL) {
+        let state = RecordingIndicatorState()
+        state.previewCommitted = committed
+        state.previewProvisional = provisional
+        let view = LivePreviewView(state: state)
+            .frame(width: previewSize.width, height: previewSize.height)
+            .background(Color(white: 0.92))
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: url)
+    }
+}
+#endif
+
+/// The live transcript bubble under the HUD: the last few lines of what's been heard, newest at the
+/// end (head-truncated, so the start falls away as you keep talking). Locked text is solid white; the
+/// open utterance is lighter because the next pass may still revise it.
 private struct LivePreviewView: View {
     let state: RecordingIndicatorState
 
+    private var text: Text {
+        let committed = state.previewCommitted
+        let provisional = state.previewProvisional
+        let gap = (!committed.isEmpty && !provisional.isEmpty) ? " " : ""
+        return Text(committed).foregroundStyle(.white)
+            + Text(gap + provisional).foregroundStyle(.white.opacity(0.62))
+    }
+
     var body: some View {
-        Text(state.previewText)
+        text
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(.white)
-            .lineLimit(2)
+            .lineLimit(4)
             .truncationMode(.head)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(.leading)
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             // Solid brand purple, not glass: glass over a light desktop read as white-on-gray.
             // White on the brand's deep purple (#5847d6) is 6.4:1.
             .background(
@@ -324,7 +357,7 @@ private struct LivePreviewView: View {
                     .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
             )
             .padding(6)   // room for the shadow inside the panel
-            .animation(.easeOut(duration: 0.15), value: state.previewText)
+            .animation(.easeOut(duration: 0.12), value: state.previewProvisional)
             .accessibilityHidden(true)   // announced via the HUD, not read on every update
     }
 }

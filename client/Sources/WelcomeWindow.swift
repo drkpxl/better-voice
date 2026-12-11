@@ -88,35 +88,8 @@ final class WelcomeViewModel {
 
     /// Re-reads live permission state (granted toggles out-of-process when the user acts in
     /// System Settings, so the view polls this on a timer while open).
-    /// The speech model's download state, for the onboarding step that shows it.
-    var asrPhase: AsrModelPhase = .notInstalled
-    var asrActivity: String?
-
-    /// Free space on the volume the model downloads to, if it's tight (under ~1 GB), else nil.
-    var lowDiskWarning: String? {
-        let home = URL(fileURLWithPath: NSHomeDirectory())
-        guard let free = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-            .volumeAvailableCapacityForImportantUsage, free < 1_000_000_000 else { return nil }
-        let size = ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
-        return t("Only \(size) free — the speech model needs about 500 MB.")
-    }
-
-    /// Start (or retry) the speech model download. Idempotent; progress shows via `asrPhase`.
-    func prepareSpeechModel() {
-        Task {
-            do { try await SpeechEngines.current.prepare() } catch {
-                Logger.log("Welcome", "Speech model download failed: \(error)")
-            }
-        }
-    }
-
     func refreshStatuses() {
         permissions.refresh()
-        Task {
-            let engine = SpeechEngines.current
-            asrPhase = await engine.phase
-            asrActivity = engine.activity
-        }
 
         // The hotkey's active CGEventTap is gated by Accessibility and is created at launch; if
         // Accessibility wasn't granted then, creation failed and the hotkey is dead. Heal it the
@@ -195,7 +168,6 @@ private enum WizardStep: Int, CaseIterable {
     case welcome
     case permAccessibility   // Accessibility — powers BOTH the global hotkey (active event tap) AND typing at the cursor
     case permMic             // Microphone
-    case speechModel         // the ~470 MB Parakeet download, visible instead of silent
     case vocabulary
     case done
 }
@@ -219,7 +191,6 @@ struct WelcomeContentView: View {
                 case .welcome: welcomeStep
                 case .permAccessibility: permAccessibilityStep
                 case .permMic: permMicStep
-                case .speechModel: speechModelStep
                 case .vocabulary: vocabularyStep
                 case .done: doneStep
                 }
@@ -277,7 +248,7 @@ struct WelcomeContentView: View {
         switch leavingStep {
         case .welcome: viewModel.persistUserName()
         case .vocabulary: viewModel.persistVocabulary()
-        case .permAccessibility, .permMic, .speechModel, .done: break
+        case .permAccessibility, .permMic, .done: break
         }
     }
 
@@ -429,45 +400,6 @@ struct WelcomeContentView: View {
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.15)))
     }
 
-    /// The speech model: a one-time ~470 MB download that dictation can't work without. It starts
-    /// at launch anyway; this step makes it visible (and retryable) instead of a silent wait behind
-    /// the first hotkey press. Continue is never blocked — the download carries on in the background.
-    private var speechModelStep: some View {
-        stepScaffold(
-            title: t("Speech Model"),
-            subtitle: t("Better Voice transcribes on your Mac with NVIDIA Parakeet. It downloads once (about 470 MB) — you can keep going while it does.")
-        ) {
-            stepIcon("waveform")
-        } content: {
-            VStack(spacing: 12) {
-                switch viewModel.asrPhase {
-                case .installed:
-                    Label(t("Speech model ready"), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                case .downloading(let fraction):
-                    ProgressView(value: fraction)
-                        .frame(maxWidth: 360)
-                    Text(viewModel.asrActivity ?? t("Downloading speech model…"))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                case .notInstalled:
-                    Button(t("Download Now")) { viewModel.prepareSpeechModel() }
-                        .buttonStyle(.borderedProminent)
-                case .failed:
-                    Text(t("The download didn't finish. Check your connection and try again."))
-                        .font(.callout)
-                        .foregroundStyle(.orange)
-                    Button(t("Retry")) { viewModel.prepareSpeechModel() }
-                }
-                if let warning = viewModel.lowDiskWarning, viewModel.asrPhase != .installed {
-                    Label(warning, systemImage: "externaldrive.badge.exclamationmark")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
-                }
-            }
-            .frame(maxWidth: 460)
-        }
-    }
 
     private var doneStep: some View {
         stepScaffold(

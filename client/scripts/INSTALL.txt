@@ -31,8 +31,6 @@ A short setup guides you through:
                              to capture the other side of a call.
   Grant them in System Settings -> Privacy & Security.
 
-- Downloading the speech model (about 470 MB, once).
-
 ----------------------------------------
   Using it
 ----------------------------------------
@@ -57,8 +55,8 @@ Meeting transcripts (main window):
   (Settings -> General -> Open Transcripts Folder).
 
 Models:
-  Speech is transcribed on-device by NVIDIA Parakeet (downloaded once on
-  first run, ~470 MB). No other model is needed.
+  Speech is transcribed on-device by Cohere Transcribe 2 Nano, built into
+  the app (~0.56 GB). Nothing is downloaded. No other model is needed.
 
 Updates:
   Menu bar icon -> "Check for Updates..." (Better Voice can also check

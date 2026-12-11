@@ -7,7 +7,7 @@ import BetterVoiceCore
 /// Headless engine-level checks (BENCH builds only), for comparing speech engines without a GUI.
 ///
 /// Usage:
-///   BetterVoice2 --bench-transcribe <audio-file> [--engine whisper-large-v3-turbo] [--locale en]
+///   BetterVoice2 --bench-transcribe <audio-file> [--locale en]
 ///                [--block-seconds 300] [--cancel-after 4] [--head 5] [--output result.json]
 ///       Transcribes the file through the engine's file path and prints engine, wall time, real-time
 ///       factor, phrase count, the first/last phrases with times, progress callbacks and (Whisper)
@@ -17,7 +17,7 @@ import BetterVoiceCore
 ///   BetterVoice2 --bench-diarize <audio-file> --output intervals.json
 ///       Dumps the offline diarizer's speaker intervals (engine-independent), to score engines' phrase
 ///       timings against one speaker timeline.
-///   BetterVoice2 --bench-latency <audio-file> [--engine ...] [--from 600] [--runs 5]
+///   BetterVoice2 --bench-latency <audio-file> [--from 600] [--runs 5]
 ///       In-memory path: a 3/10/30 s clip and the 12 s live-preview window, each handed over as a
 ///       48 kHz Int16 stereo `CapturedAudio` (what the microphone produces), timed over several runs;
 ///       then resident memory before load, after load, after use and after `unload()`.
@@ -29,7 +29,7 @@ enum EngineBench {
     static func runTranscribe() async {
         let args = CommandLine.arguments
         guard let idx = args.firstIndex(of: "--bench-transcribe"), idx + 1 < args.count else {
-            print("Usage: BetterVoice2 --bench-transcribe <audio-file> [--engine <raw>] [--locale en] [--block-seconds N] [--cancel-after S] [--head N] [--output file.json]")
+            print("Usage: BetterVoice2 --bench-transcribe <audio-file> [--locale en] [--block-seconds N] [--cancel-after S] [--head N] [--output file.json]")
             return
         }
         let url = URL(fileURLWithPath: args[idx + 1])
@@ -37,9 +37,9 @@ enum EngineBench {
         let head = value(args, "--head").flatMap(Int.init) ?? 5
         let cancelAfter = value(args, "--cancel-after").flatMap(Double.init)
         let engine = SpeechEngines.current
-        let whisper = engine as? WhisperTranscriber
-        if let seconds = value(args, "--block-seconds").flatMap(Double.init), let whisper {
-            await whisper.setBlockTargetSeconds(seconds)
+        let cohere = CohereTranscriber.shared
+        if let seconds = value(args, "--block-seconds").flatMap(Double.init) {
+            await cohere.setBlockTargetSeconds(seconds)
         }
 
         print("engine: \(engine.engineID)")
@@ -76,9 +76,8 @@ enum EngineBench {
             let returned = CFAbsoluteTimeGetCurrent()
             print(String(format: "CANCELLED: task returned CancellationError %.2f s after cancel() (%.2f s after start); progress callbacks before cancel: %d, last %.3f",
                          returned - (cancelRequestedAt ?? returned), returned - started, ticks.values.count, ticks.values.last ?? 0))
-            if let whisper, let report = await whisper.lastReport as WhisperRunReport? {
-                print("report: blocks done \(report.blocksDone)/\(report.blocks), cancelled=\(report.cancelled)")
-            }
+            let report = await cohere.lastReport
+            print("report: blocks \(report.blocks), cancelled=\(report.cancelled)")
             return
         } catch {
             print("FAILED: \(error)")
@@ -93,23 +92,9 @@ enum EngineBench {
         print("phrases: \(transcript.phrases.count)   chars: \(transcript.text.count)   words: \(transcript.words.count)")
         let valueList = ticks.values
         print("progress callbacks: \(valueList.count)" + (valueList.isEmpty ? "" : String(format: "  first %.3f  last %.3f  monotonic: %@", valueList.first!, valueList.last!, zip(valueList, valueList.dropFirst()).allSatisfy { $0 <= $1 } ? "yes" : "NO")))
-        if let whisper {
-            let r = await whisper.lastReport
-            print("blocks: \(r.blocksDone)/\(r.blocks)   segments: \(r.segments)   language: \(r.language)")
-            print(String(format: "decode: %.2f s   generate per block (s): %@", r.decodeSeconds, r.blockSeconds.map { String(format: "%.1f", $0) }.joined(separator: " ")))
-            if r.loopEvents.isEmpty { print("loop guard: no loops detected") }
-            for e in r.loopEvents {
-                switch e.outcome {
-                case .repaired(let pad, let text):
-                    print(String(format: "loop guard: %.1f-%.1f s [%@] REPAIRED (re-run with %.0f s padding) -> \"%@\"", e.start, e.end, e.reason, pad, text))
-                case .keptOriginal:
-                    print(String(format: "loop guard: %.1f-%.1f s [%@] KEPT ORIGINAL (re-run still looped)", e.start, e.end, e.reason))
-                }
-            }
-            if let d = r.droppedSilentTail {
-                print(String(format: "dropped silent tail: %.1f-%.1f s \"%@\"", d.start, d.end, d.text))
-            }
-        }
+        let r = await cohere.lastReport
+        print("blocks: \(r.blocks) (quiet skipped \(r.skippedQuietBlocks))   words: \(r.words)   language: \(r.language)   mode: \(r.mode)")
+        print(String(format: "decode: %.2f s   generate per block (s): %@", r.decodeSeconds, r.blockSeconds.map { String(format: "%.2f", $0) }.joined(separator: " ")))
         print("--- first \(head) phrases")
         for p in transcript.phrases.prefix(head) { print(String(format: "[%8.2f - %8.2f] %@", p.start, p.end, p.text)) }
         print("--- last \(head) phrases")
@@ -158,7 +143,7 @@ enum EngineBench {
     static func runLatency() async {
         let args = CommandLine.arguments
         guard let idx = args.firstIndex(of: "--bench-latency"), idx + 1 < args.count else {
-            print("Usage: BetterVoice2 --bench-latency <audio-file> [--engine <raw>] [--from 600] [--runs 5]")
+            print("Usage: BetterVoice2 --bench-latency <audio-file> [--from 600] [--runs 5]")
             return
         }
         let url = URL(fileURLWithPath: args[idx + 1])
@@ -167,7 +152,7 @@ enum EngineBench {
         let engine = SpeechEngines.current
         print("engine: \(engine.engineID)   supportsLivePreview: \(engine.supportsLivePreview)")
 
-        guard let all = try? WhisperAudio.samples(fromFile: url) else { print("could not read \(url.path)"); return }
+        guard let all = try? SpeechAudio.samples(fromFile: url) else { print("could not read \(url.path)"); return }
         let start = Int(from * 16_000)
         guard all.count > start + 30 * 16_000 else { print("file too short for --from \(from)"); return }
 

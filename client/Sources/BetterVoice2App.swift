@@ -157,10 +157,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = PermissionManager.checkAccessibility()
         }
 
-        // Warm the selected engine's models and mirror their phase into the dictation gate and the
-        // menu bar; re-run whenever the engine is switched in Settings.
+        // Warm the speech model and mirror its phase into the dictation gate and the menu bar.
         startSpeechEngineWatch()
-        SpeechEngines.onSelectionChange = { [weak self] in self?.startSpeechEngineWatch() }
+
+        #if BENCH
+        // Dev-only: BV_AUTODICTATE=<seconds> starts a dictation 4 s after launch and stops it that
+        // many seconds later (pair with BV_FAKE_MIC to replay a recording). Never set in normal use.
+        if let seconds = ProcessInfo.processInfo.environment["BV_AUTODICTATE"].flatMap(Double.init) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(4))
+                self?.voiceModule.toggle()
+                try? await Task.sleep(for: .seconds(seconds))
+                self?.voiceModule.toggle()
+            }
+        }
+        #endif
 
         // wire up the voice module
         voiceModule.onStateChange = { [weak self] state in
@@ -192,8 +203,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         voiceModule.onAudioLevel = { [weak self] level in
             self?.recordingIndicator.update(level: level)
         }
-        voiceModule.onPreviewText = { [weak self] text in
-            self?.recordingIndicator.setPreview(text)
+        voiceModule.onPreviewText = { [weak self] committed, provisional in
+            self?.recordingIndicator.setPreview(committed: committed, provisional: provisional)
         }
         // A press that arrives before the models are down has to say something. A refused hotkey with
         // no feedback is indistinguishable from a dead one — and the notch HUD is a 38pt waveform
@@ -325,10 +336,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try await engine.prepare()
                 Logger.log("App", "ASR models warm (\(engine.engineID))")
-                // Only users with a vocabulary pay the ~100 MB CTC download.
-                if !Vocabulary.shared.boostTerms.isEmpty {
-                    try? await VocabularyBooster.shared.prepare()
-                }
             } catch {
                 Logger.log("App", "ASR warm-up failed (will retry at point of use): \(error)")
             }

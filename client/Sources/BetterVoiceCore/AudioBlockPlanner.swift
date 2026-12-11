@@ -159,4 +159,38 @@ public enum AudioBlockPlanner {
         }
         return Float((sum / Double(hi - lo)).squareRoot()) < digitalSilenceRMS
     }
+
+    /// RMS a 50 ms frame must reach to count as possible speech: about -54 dBFS. Set low on purpose:
+    /// skipping only saves time (Cohere was measured not to invent words over a quiet channel), so a
+    /// faint mic must never be mistaken for silence.
+    public static let quietFrameRMS: Double = 0.002
+
+    /// Whether `range` holds less than `minVoicedSeconds` of frames loud enough to be speech. Used to
+    /// skip decoding room tone, which an encoder-decoder model tends to fill with invented words.
+    public static func isQuiet(
+        in samples: [Float],
+        range: Range<Int>,
+        sampleRate: Int = 16_000,
+        minVoicedSeconds: TimeInterval = 0.3
+    ) -> Bool {
+        let frame = max(1, Int(0.05 * Double(sampleRate)))
+        let lo = max(0, range.lowerBound)
+        let hi = min(samples.count, range.upperBound)
+        guard hi - lo >= frame else { return true }
+        let needed = max(1, Int((minVoicedSeconds / 0.05).rounded(.up)))
+        var voiced = 0
+        samples.withUnsafeBufferPointer { buf in
+            var base = lo
+            while base + frame <= hi {
+                var sum = 0.0
+                for i in base..<(base + frame) { sum += Double(buf[i]) * Double(buf[i]) }
+                if (sum / Double(frame)).squareRoot() >= quietFrameRMS {
+                    voiced += 1
+                    if voiced >= needed { return }
+                }
+                base += frame
+            }
+        }
+        return voiced < needed
+    }
 }

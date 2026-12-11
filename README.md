@@ -11,9 +11,9 @@ A macOS menu-bar app with two halves: on-device dictation, and meeting transcrip
 
 ## What it does
 
-**Dictation** (menu bar): tap your hotkey to start and again to stop, or hold it while you talk and let go — the text is inserted at your cursor in any app, typically in under 300 ms. Esc cancels. A live transcript shows under the recording indicator while you talk. Transcription runs on-device with NVIDIA Parakeet TDT v3 (CoreML, via FluidAudio), which recognizes most European languages. Your clipboard is restored afterwards, and the last ten dictations are in the menu bar (**Recent Dictations**) in case one lands in the wrong place.
+**Dictation** (menu bar): tap your hotkey to start and again to stop, or hold it while you talk and let go — the text is inserted at your cursor in any app, typically in under 300 ms. Esc cancels. A live transcript shows under the recording indicator while you talk: it re-transcribes on every pause, so words can sharpen as the sentence completes, and finished sentences lock in. Transcription runs on-device with Cohere Transcribe 2 Nano (MLX), built into the app, which recognizes 14 languages. Your clipboard is restored afterwards, and the last ten dictations are in the menu bar (**Recent Dictations**) in case one lands in the wrong place.
 
-Your vocabulary is applied two ways: a small CTC model listens for your terms in the audio itself, so a name Parakeet mishears can still come out right ("Kuba needs" → "Kubernetes"), and exact word-boundary replacement fixes spellings. English filler words ("um", "uh") are removed by a deterministic word-list pass — no language model runs on your dictated text.
+Your vocabulary fixes spellings with exact word-boundary replacement, and replacements catch words the model mishears ("Kuba needs" → "Kubernetes"). English filler words ("um", "uh") are removed by a deterministic word-list pass — no language model runs on your dictated text.
 
 **Shortcuts**: Toggle Dictation, Start/Stop Meeting Recording, Import Meeting Recording, Transcribe Audio (returns the text), and Get Last Dictation are available in the Shortcuts app and Spotlight.
 
@@ -25,7 +25,7 @@ A copy of every finished transcript is also written to `~/Library/Application Su
 
 ## How it's put together
 
-Transcription and diarization need no language model and have almost nothing to configure. A speech engine produces the words with timings (NVIDIA Parakeet TDT v3, via CoreML); [FluidAudio](https://github.com/FluidInference/FluidAudio) works out who spoke when; the two are joined into speaker turns. Everything here is deterministic and reproducible, and nothing is summarized or rewritten.
+Transcription and diarization need no language model and have almost nothing to configure. A speech model produces the words with timings (Cohere Transcribe 2 Nano, via MLX); [FluidAudio](https://github.com/FluidInference/FluidAudio) works out who spoke when; the two are joined into speaker turns. Everything here is deterministic and reproducible, and nothing is summarized or rewritten.
 
 ## Requirements
 
@@ -65,9 +65,9 @@ swift build   # compile only
 
 Better Voice stands on:
 
-- **[FluidAudio](https://github.com/FluidInference/FluidAudio)** — on-device speaker diarization and the Parakeet TDT v3 speech model (Apache-2.0).
+- **[FluidAudio](https://github.com/FluidInference/FluidAudio)** — on-device speaker diarization (Apache-2.0).
 - **[Sparkle](https://sparkle-project.org)** — in-app updates for the official builds (MIT).
-- **[NVIDIA Parakeet TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)** — the on-device speech model, run through FluidAudio's CoreML conversion.
+- **[Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)** — the on-device speech model (Apache-2.0), run through [mlx-audio-swift](https://github.com/Blaizzy/mlx-audio-swift) (MIT).
 
 ## License
 

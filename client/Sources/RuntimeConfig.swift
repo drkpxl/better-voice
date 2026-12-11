@@ -63,27 +63,8 @@ final class RuntimeConfig {
         )
     }
 
-    /// The selected speech engine. Absent or unrecognized falls back to the default; written only
-    /// through `SpeechEngines.select`, which also releases the previous engine's models.
-    var speechEngine: SpeechEngineKind {
-        SpeechEngineKind.resolve(values["speech_engine"] as? String)
-    }
-
-    /// The folder holding the Whisper model folders (`<root>/mlx-community/whisper-large-v3-turbo`, ...),
-    /// as the user typed or chose it; nil/blank means the default (`~/.omlx/models`, oMLX's own model
-    /// directory). Read through `WhisperModels.root()`, which expands `~` and resolves symlinks.
-    var whisperModelsRoot: String? {
-        (values["models_root"] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-    }
-
     /// `speechLanguage` as a `Locale`, for the transcriber's `locale:` parameter.
     var speechLocale: Locale? { speechLanguage.map { Locale(identifier: $0) } }
-
-    /// Whether dictation boosts vocabulary terms acoustically (`VocabularyBooster`). Only has an
-    /// effect when the vocabulary has terms.
-    var vocabularyBoostEnabled: Bool {
-        values["vocab_boost"] as? Bool ?? true
-    }
 
     /// A top-level Boolean preference by key (for simple toggles that need no dedicated property).
     func bool(_ key: String, default defaultValue: Bool) -> Bool {

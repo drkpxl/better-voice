@@ -3,57 +3,93 @@ import BetterVoiceCore
 
 /// Live transcript shown under the recording HUD while you talk.
 ///
-/// Re-transcribes the recording's trailing window with the selected engine every
-/// `interval`, rather than running a separate streaming model. Parakeet is fast enough that this
-/// is the cheap option — about 0.004 s per second of audio, so a 12 s window costs ~50 ms — and it
-/// means the preview needs no second download and shows exactly what the engine hears. FluidAudio's
-/// sliding-window streamer was the obvious alternative and is no use here: it emits nothing until
-/// it has a full 11 s chunk plus 2 s of look-ahead, which is longer than most dictations.
+/// Cohere Transcribe 2 is not a streaming model, but a 20 s window decodes in about 0.1 s, so the
+/// preview re-transcribes the whole open utterance on every pause and every ~0.6 s of continued
+/// speech (`LiveSegmenter` decides when). Each pass hears more context than the last, so words
+/// already shown can change as the sentence completes. That is deliberate: the open utterance is
+/// drawn in a lighter style, and once a long pause or the 20 s cap locks it, it turns solid and
+/// stops moving.
 ///
 /// Display only. The inserted text still comes from one pass over the whole recording on stop
 /// (`VoiceModule.stopAndProcess`), so the preview can never cost accuracy.
 @MainActor
 final class LiveDictationPreview {
-    /// Newest preview text (vocabulary + filler pass applied, like the final text).
-    var onText: ((String) -> Void)?
+    /// Newest preview: locked text, then the open utterance's current guess. Vocabulary and the
+    /// filler pass applied, like the final text.
+    var onText: ((_ committed: String, _ provisional: String) -> Void)?
 
-    /// How far back the preview reads. The panel shows the last couple of lines, so older audio
-    /// would only be transcribed to be truncated away.
-    private static let window: TimeInterval = 12
-    private static let interval: Duration = .milliseconds(600)
-    /// Below this there is nothing worth showing yet.
-    private static let minimumSeconds: TimeInterval = 0.6
+    private static let tick: Duration = .milliseconds(120)
 
     private var loop: Task<Void, Never>?
 
-    /// Start previewing `recorder`. Replaces any previous run.
     func start(recorder: DictationRecorder) {
         stop()
         guard RuntimeConfig.shared.livePreviewEnabled else { return }
-        // Resolved once per dictation: the preview must keep using the engine the final pass will.
-        let engine = SpeechEngines.current
-        guard engine.supportsLivePreview else { return }
+        let engine = CohereTranscriber.shared
+        let locale = RuntimeConfig.shared.speechLocale
         loop = Task { [weak self] in
-            var lastCount = 0
+            var segmenter = LiveSegmenter()
+            var samples: [Float] = []
+            var consumed = 0
+            var resampler: MonoResampler?
+            var resamplerRate: Double = 0
+            var committed: [String] = []
+            var provisional = ""
+
             while !Task.isCancelled {
-                try? await Task.sleep(for: Self.interval)
-                // Skip when nothing new arrived (capture stalled). Counted in buffers captured, not
-                // the tail's length — past the window the tail is always the same length.
-                let count = recorder.capturedBufferCount
-                guard !Task.isCancelled, count != lastCount,
-                      let buffer = recorder.snapshotTail(maxSeconds: Self.window) else { continue }
-                let audio = CapturedAudio(buffer)
-                guard audio.duration >= Self.minimumSeconds else { continue }
-                lastCount = count
-                do {
-                    let transcript = try await engine.transcribe(audio: audio, locale: RuntimeConfig.shared.speechLocale)
+                try? await Task.sleep(for: Self.tick)
+                guard !Task.isCancelled else { return }
+
+                // Pull only buffers captured since the last tick, down to 16 kHz mono.
+                let fresh = recorder.buffers(from: consumed)
+                guard !fresh.isEmpty else { continue }
+                consumed += fresh.count
+                var added: [Float] = []
+                for buffer in fresh {
+                    let rate = buffer.format.sampleRate
+                    let mono = SpeechAudio.mono(of: buffer)
+                    if rate == Double(SpeechAudio.sampleRate) {
+                        added.append(contentsOf: mono)
+                        continue
+                    }
+                    if resampler == nil || rate != resamplerRate {
+                        resampler = try? MonoResampler(inputRate: rate)
+                        resamplerRate = rate
+                    }
+                    if let out = try? resampler?.process(mono) { added.append(contentsOf: out) }
+                }
+                samples.append(contentsOf: added)
+                segmenter.ingest(added)
+
+                var changed = false
+                while let action = segmenter.next() {
                     guard !Task.isCancelled else { return }
-                    let text = Self.display(transcript.text)
-                    if !text.isEmpty { self?.onText?(text) }
-                } catch {
-                    // A preview failure is cosmetic; the final pass reports real errors. Being
-                    // cancelled at stop is expected, not worth a log line.
-                    if !Task.isCancelled { Logger.log("Preview", "Preview transcription failed: \(error)") }
+                    let range: Range<Int>
+                    let locks: Bool
+                    switch action {
+                    case .transcribe(let r): range = r; locks = false
+                    case .commit(let r): range = r; locks = true
+                    }
+                    let lo = min(range.lowerBound, samples.count)
+                    let clip = Array(samples[lo..<max(lo, min(range.upperBound, samples.count))])
+                    let text: String
+                    do {
+                        text = Self.display(try await engine.previewText(samples: clip, locale: locale))
+                    } catch {
+                        if !Task.isCancelled { Logger.log("Preview", "Preview transcription failed: \(error)") }
+                        continue
+                    }
+                    guard !Task.isCancelled else { return }
+                    if locks {
+                        if !text.isEmpty { committed.append(text) }
+                        provisional = ""
+                    } else {
+                        provisional = text
+                    }
+                    changed = true
+                }
+                if changed {
+                    self?.onText?(PhraseSegmentation.joinPhraseTexts(committed), provisional)
                 }
             }
         }

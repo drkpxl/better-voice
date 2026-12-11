@@ -7,7 +7,7 @@ APP_MACOS = $(APP_CONTENTS)/MacOS
 APP_FRAMEWORKS = $(APP_CONTENTS)/Frameworks
 APP_RESOURCES = $(APP_CONTENTS)/Resources
 # Build configuration for the dev bundle. `make run CONFIG=release` gives an optimized dev build:
-# worth it when using Whisper, which is several times slower unoptimized. It keeps the headless
+# MLX is several times slower unoptimized. It keeps the headless
 # `--bench-*` entry points (normally debug-only) so the bundle can still be checked from a shell.
 # Official releases never come from here; scripts/build-dmg.sh does its own `swift build -c release`.
 CONFIG ?= debug
@@ -54,18 +54,20 @@ bundle: build
 	@# so swift build emits it next to the binary but does NOT embed it into the .app. Without it
 	@# the app fatal-errors on launch ("could not load resource bundle"). Must precede codesign.
 	@cp -R $(BIN_PATH)/$(APP_NAME)_$(APP_NAME).bundle $(APP_RESOURCES)/
-	@# MLX's Metal shader library (Whisper engines). `swift build` compiles it into this bundle next to
+	@# MLX's Metal shader library (the speech model). `swift build` compiles it into this bundle next to
 	@# the binary; MLX looks for it in Contents/Resources at runtime and otherwise aborts the first time
-	@# Whisper runs ("Failed to load the default metallib"). Fail here rather than ship that. Needs the
+	@# the speech model runs ("Failed to load the default metallib"). Fail here rather than ship that. Needs the
 	@# Xcode Metal Toolchain component (xcodebuild -downloadComponent MetalToolchain) to have been built.
 	@test -f $(BIN_PATH)/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib || { \
 		echo "ERROR: $(BIN_PATH)/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib is missing."; \
-		echo "       Whisper would crash at runtime. Install the Metal Toolchain:"; \
+		echo "       the speech model would crash at runtime. Install the Metal Toolchain:"; \
 		echo "         xcodebuild -downloadComponent MetalToolchain"; \
 		echo "       then rebuild (swift package clean if the bundle is still absent)."; \
 		exit 1; }
 	@rm -rf $(APP_RESOURCES)/mlx-swift_Cmlx.bundle
 	@cp -R $(BIN_PATH)/mlx-swift_Cmlx.bundle $(APP_RESOURCES)/
+	@# The speech model ships inside the app (Contents/Resources/Models). Must precede codesign.
+	@./scripts/embed-model.sh $(APP_RESOURCES)
 	@# Shortcuts/Spotlight actions (Sources/Intents): Xcode's metadata step, which swift build skips.
 	@./scripts/appintents-metadata.sh $(CONFIG) $(APP_RESOURCES)
 	@rm -rf $(APP_FRAMEWORKS)/Sparkle.framework

@@ -25,14 +25,19 @@ enum BenchEntry {
     static func runIfRequested() -> Bool {
         let args = CommandLine.arguments
 
-        // `--engine <rawValue>` pins the speech engine for this process (every harness below reads
-        // `SpeechEngines.current`), e.g. `--engine whisper-large-v3-turbo`. Never persisted.
-        if let idx = args.firstIndex(of: "--engine"), idx + 1 < args.count {
-            guard let kind = SpeechEngineKind(rawValue: args[idx + 1]) else {
-                print("Unknown --engine \(args[idx + 1]). Known: \(SpeechEngineKind.allCases.map(\.rawValue).joined(separator: ", "))")
-                return true
+        if let i = args.firstIndex(of: "--bench-hud"), i + 1 < args.count {
+            RecordingIndicator.renderPreviewSnapshot(
+                committed: "In other words, the total amount of all the currency in the country is only a comparatively small proportion of the total deposits in all the banks of the country.",
+                provisional: "What then happened during the last few days of February? Because of undermined confidence on the part of the",
+                to: URL(fileURLWithPath: args[i + 1]))
+            return true
+        }
+
+        if args.contains("--bench-live") {
+            runAccessory { finish in
+                Task { await LiveBench.run(); finish() }
             }
-            SpeechEngines.benchOverride = kind
+            return true
         }
 
         if args.contains("--bench-diarize") {

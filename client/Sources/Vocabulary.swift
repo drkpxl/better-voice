@@ -9,8 +9,7 @@ import Foundation
 /// The vocabulary carries *spellings*. Two kinds of entries:
 ///
 ///   - `terms`: correct spellings ("FluidAudio", "GitHub"). Applied as case-normalization
-///     replacements (any case-variant at a word boundary becomes the canonical spelling), and, for
-///     dictation, fed to the acoustic booster (`VocabularyBooster`).
+///     replacements (any case-variant at a word boundary becomes the canonical spelling).
 ///   - `replacements`: explicit misheard→correct fixes ({"from": "fluid audio", "to":
 ///     "FluidAudio"}). Applied deterministically to transcript text, so exact terms are guaranteed
 ///     on every path, with no model involved.
@@ -36,12 +35,6 @@ final class Vocabulary {
 
     /// Deterministic post-replacements. Applied to dictation final text and meeting turn
     /// text — the seams where text becomes user-visible/persisted.
-    /// The vocabulary as acoustic-boost terms, or empty when boosting is off.
-    var boostTerms: [VocabularyBoostTerms.Term] {
-        guard RuntimeConfig.shared.vocabularyBoostEnabled else { return [] }
-        return VocabularyBoostTerms.build(terms: terms, replacements: replacements)
-    }
-
     func apply(to text: String) -> String {
         guard !text.isEmpty, !(terms.isEmpty && replacements.isEmpty) else { return text }
         let result = VocabularyRules.apply(text, terms: terms, replacements: replacements)

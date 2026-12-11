@@ -3,8 +3,8 @@ import Foundation
 
 /// Captures a dictation into memory and hands back one buffer.
 ///
-/// Dictation never writes audio to disk. Parakeet's `AsrManager` accepts an `AVAudioPCMBuffer`
-/// directly (and resamples it internally), so a WAV would be pure overhead — a file written, read
+/// Dictation never writes audio to disk. The engine takes an `AVAudioPCMBuffer` directly (and
+/// resamples it itself), so a WAV would be pure overhead — a file written, read
 /// back, and deleted seconds later, with a lifecycle to get wrong and speech on disk in the
 /// meantime. Meetings still write one, because diarization genuinely needs the file.
 ///
@@ -30,6 +30,14 @@ final class DictationRecorder {
 
     func start() async throws {
         collected.reset()
+        #if BENCH
+        // Dev-only: BV_FAKE_MIC=<audio file> plays a recording in real time in place of the mic, so
+        // dictation and the live preview can be exercised headlessly. Never set in normal use.
+        if let path = ProcessInfo.processInfo.environment["BV_FAKE_MIC"] {
+            startFakeMic(URL(fileURLWithPath: path))
+            return
+        }
+        #endif
         capturer.onAudioLevel = { [weak self] level in
             MainActor.assumeIsolated { self?.onAudioLevel?(level) }
         }
@@ -42,6 +50,13 @@ final class DictationRecorder {
     /// `capturer.stop()` synchronises on the capture queue before returning, so no buffer can still
     /// be arriving when the concatenation below reads the collection.
     func stop() async -> AVAudioPCMBuffer? {
+        #if BENCH
+        if let fake = fakeMic {
+            fake.cancel()
+            fakeMic = nil
+            return Self.concatenate(collected.drain())
+        }
+        #endif
         await capturer.stop()
         capturer.onPCMBuffer = nil
         capturer.onAudioLevel = nil
@@ -50,6 +65,12 @@ final class DictationRecorder {
 
     /// How many buffers have been captured so far.
     var capturedBufferCount: Int { collected.count }
+
+    /// Buffers captured from index `start` on, without disturbing the recording: the live preview
+    /// pulls only what arrived since its last look.
+    func buffers(from start: Int) -> [AVAudioPCMBuffer] {
+        collected.buffers(from: start)
+    }
 
     /// The most recent `maxSeconds` of audio captured so far, as one buffer, without disturbing
     /// the recording — the live preview's input. Nil before the first buffer arrives.
@@ -66,6 +87,31 @@ final class DictationRecorder {
         }
         return Self.concatenate(tail.reversed())
     }
+
+    #if BENCH
+    private var fakeMic: Task<Void, Never>?
+
+    private func startFakeMic(_ url: URL) {
+        guard let file = try? AVAudioFile(forReading: url) else {
+            Logger.log("Voice", "BV_FAKE_MIC: cannot read \(url.path)")
+            return
+        }
+        Logger.log("Voice", "BV_FAKE_MIC: playing \(url.lastPathComponent) as the microphone")
+        let format = file.processingFormat
+        let slice = AVAudioFrameCount(format.sampleRate / 10)
+        fakeMic = Task { [collected, weak self] in
+            while !Task.isCancelled, file.framePosition < file.length {
+                guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: slice),
+                      (try? file.read(into: buffer, frameCount: slice)) != nil, buffer.frameLength > 0 else { break }
+                collected.append(buffer)
+                let mono = SpeechAudio.mono(of: buffer)
+                let rms = (mono.reduce(0) { $0 + $1 * $1 } / Float(max(1, mono.count))).squareRoot()
+                self?.onAudioLevel?(min(1, rms * 8))
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+    #endif
 
     /// Synchronous teardown for the app-quitting path.
     func close() {
@@ -139,6 +185,10 @@ private final class BufferBox: @unchecked Sendable {
     }
 
     var count: Int { lock.withLock { buffers.count } }
+
+    func buffers(from start: Int) -> [AVAudioPCMBuffer] {
+        lock.withLock { start < buffers.count ? Array(buffers[max(0, start)...]) : [] }
+    }
 
     func drain() -> [AVAudioPCMBuffer] {
         lock.withLock {

@@ -4,10 +4,6 @@ import BetterVoiceCore
 /// The seam every transcription goes through: dictation, the live preview, meeting recordings, file
 /// imports and the Shortcuts action.
 ///
-/// There was a protocol here once before (`Transcriber`), deleted when the first bake-off left it
-/// with a single conformer. It is back because the engine is now a user choice — see
-/// `SpeechEngineKind` — and the call sites must not care which one is selected.
-///
 /// An `Actor` protocol because every engine holds large loaded models plus single-flight
 /// preparation state, and none of that is safe to share unserialized.
 protocol SpeechEngine: Actor {
@@ -42,12 +38,10 @@ protocol SpeechEngine: Actor {
         progress: (@Sendable (Double) -> Void)?
     ) async throws -> Transcript
 
-    /// Transcribe captured audio held in memory. The dictation path. `boostTerms` is a hint an
-    /// engine may ignore.
+    /// Transcribe captured audio held in memory. The dictation path.
     func transcribe(
         audio: CapturedAudio,
-        locale: Locale?,
-        boostTerms: [VocabularyBoostTerms.Term]
+        locale: Locale?
     ) async throws -> Transcript
 
     /// Release the loaded models.
@@ -62,50 +56,11 @@ extension SpeechEngine {
     func transcribe(fileURL: URL, locale: Locale?) async throws -> Transcript {
         try await transcribe(fileURL: fileURL, locale: locale, progress: nil)
     }
-
-    func transcribe(audio: CapturedAudio, locale: Locale?) async throws -> Transcript {
-        try await transcribe(audio: audio, locale: locale, boostTerms: [])
-    }
 }
 
-/// Resolves the selected engine and owns switching between them.
+/// The app's speech engine. One, built in: Cohere Transcribe 2 Nano (see `CohereTranscriber`).
+/// Call sites go through here rather than naming the type, so the seam stays the protocol.
 @MainActor
 enum SpeechEngines {
-    /// Called after the selection changes, so the app can re-warm and re-watch the new engine's
-    /// model phase. Set once by `AppDelegate`.
-    static var onSelectionChange: (() -> Void)?
-
-    #if BENCH
-    /// Headless bench override (`--engine <rawValue>`): pins the engine for this process without
-    /// touching the persisted preference. Debug builds only.
-    static var benchOverride: SpeechEngineKind?
-    static var selectedKind: SpeechEngineKind { benchOverride ?? RuntimeConfig.shared.speechEngine }
-    #else
-    static var selectedKind: SpeechEngineKind { RuntimeConfig.shared.speechEngine }
-    #endif
-
-    /// The engine every call site should use. Resolved per call, never cached by the caller, so a
-    /// switch in Settings applies to the next dictation or recording without a relaunch.
-    static var current: any SpeechEngine { engine(for: selectedKind) }
-
-    static func engine(for kind: SpeechEngineKind) -> any SpeechEngine {
-        switch kind {
-        case .parakeet: return ParakeetTranscriber.shared
-        case .whisperLargeV3: return WhisperTranscriber.largeV3
-        case .whisperLargeV3Turbo: return WhisperTranscriber.turbo
-        }
-    }
-
-    /// Persist a new selection and release the previous engine's models. A transcription already
-    /// inside the old engine finishes normally (it holds its own reference); only what is loaded
-    /// for the *next* call is dropped.
-    static func select(_ kind: SpeechEngineKind) {
-        let previous = selectedKind
-        guard kind != previous else { return }
-        RuntimeConfig.shared.updateTopLevel("speech_engine", kind.rawValue)
-        Logger.log("ASR", "Speech engine: \(previous.rawValue) -> \(kind.rawValue)")
-        let old = engine(for: previous)
-        Task { await old.unload() }
-        onSelectionChange?()
-    }
+    static var current: any SpeechEngine { CohereTranscriber.shared }
 }

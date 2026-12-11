@@ -156,9 +156,6 @@ struct SettingsContentView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            Section(t("Speech engine")) {
-                SpeechEnginePicker()
-            }
             Section(t("Data")) {
                 Button(t("Open Transcripts Folder...")) { viewModel.openTranscriptsFolder() }
                 Button(t("Open Data Folder...")) { viewModel.openDataFolder() }
@@ -184,11 +181,7 @@ struct SettingsContentView: View {
             Section(t("Vocabulary")) {
                 Button(t("Edit Vocabulary...")) { WindowRouter.shared.open(id: WindowID.vocabulary) }
                 Button(t("Import Vocabulary CSV...")) { viewModel.importVocabularyCSV() }
-                ImmediateToggle(t("Boost vocabulary recognition"), key: "vocab_boost", default: true)
-                Text(t("Listens for your vocabulary terms in the audio itself, so names and jargon are caught even when misheard. Uses a one-time ~100 MB download and adds a fraction of a second to each dictation."))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(t("Boosting applies to the Parakeet engine only. Whisper cannot be biased toward your terms; vocabulary replacements still apply to it."))
+                Text(t("Terms fix the spelling and capitalization of names and jargon; replacements fix words the model mishears. Both apply to dictation and meeting transcripts."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

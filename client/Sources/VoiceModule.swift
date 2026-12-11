@@ -30,7 +30,7 @@ final class VoiceModule {
     /// A dictation was cancelled (Esc) — the UI plays its cancel cue instead of the stop cue.
     var onCancel: (() -> Void)?
     /// Live transcript of the recording so far (display only; see `LiveDictationPreview`).
-    var onPreviewText: ((String) -> Void)?
+    var onPreviewText: ((_ committed: String, _ provisional: String) -> Void)?
     private let preview = LiveDictationPreview()
 
     /// Tap vs hold interpretation of the hotkey's physical edges.
@@ -272,9 +272,9 @@ final class VoiceModule {
                     return
                 }
                 Logger.log("Voice", "Recording... press hotkey again to stop")
-                self.preview.onText = { [weak self] text in
+                self.preview.onText = { [weak self] committed, provisional in
                     guard let self, case .recording = self.state, self.recorder === voiceSession else { return }
-                    self.onPreviewText?(text)
+                    self.onPreviewText?(committed, provisional)
                 }
                 self.preview.start(recorder: voiceSession)
             } catch {
@@ -358,8 +358,7 @@ final class VoiceModule {
             do {
                 transcript = try await SpeechEngines.current.transcribe(
                     audio: audio,
-                    locale: RuntimeConfig.shared.speechLocale,
-                    boostTerms: Vocabulary.shared.boostTerms
+                    locale: RuntimeConfig.shared.speechLocale
                 )
             } catch {
                 // A real fault, and the first error channel dictation has ever had. Before this, a

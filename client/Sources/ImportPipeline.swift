@@ -140,7 +140,7 @@ final class ImportPipeline {
         systemAudioFileURL = (speakerMode == .multi) ? fileURL : nil
 
         // An explicit locale (the bench's `--locale`) wins; otherwise the Settings speech language.
-        // Nil means Automatic — Parakeet v3 identifies the language itself.
+        // Nil means Automatic: the engine names the user's first language it knows, else English.
         let bestLocale: Locale? = locale.map { Locale(identifier: $0) } ?? RuntimeConfig.shared.speechLocale
         Logger.log("Import", "Locale: \(bestLocale?.identifier(.bcp47) ?? "(engine default)"), mode: \(speakerMode == .multi ? "multi" : "single")")
 
