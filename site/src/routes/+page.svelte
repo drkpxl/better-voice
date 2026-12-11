@@ -49,8 +49,8 @@
 						<a class="btn btn-ghost" href="#t-live">See it work</a>
 					</div>
 					<p class="cta-meta">
-						Free · {download.minMacOS} or later · Mac with Apple silicon · {download.size}, including
-						the transcription model
+						Free · {download.minMacOS} or later · Mac with Apple silicon · {download.size}, plus a one-time
+						download of the speech model
 					</p>
 				</div>
 				<div class="hero-bubble">
@@ -170,8 +170,8 @@
 				The listening is done by Cohere Transcribe 2 Nano, a speech model from Cohere, an AI
 				company based in Toronto. Cohere released it openly on December 7, 2026, and it's one of
 				the most accurate speech models anyone can run on their own computer. It's also small
-				enough to live inside the app, which is why Better Voice doesn't need the internet to
-				understand you.
+				enough to run right on your Mac, so once it's downloaded, Better Voice doesn't need the internet
+				to understand you.
 			</p>
 
 			<table class="wer">
@@ -244,9 +244,9 @@
 		<div class="body wide">
 			<h2 id="h-fast">Small, fast, and easy on your Mac.</h2>
 			<p class="lede narrow">
-				Everything Better Voice needs comes in the download, so there's nothing else to set up. It
-				uses about 0.7 GB of memory while it's ready to listen, and about 1 GB at the busiest point
-				of a long meeting.
+				The first time you open Better Voice, it downloads its speech model, about 570 MB, once.
+				After that it uses about 0.7 GB of memory while it's ready to listen, and about 1 GB at the
+				busiest point of a long meeting.
 			</p>
 			<ul class="log">
 				<li><span class="v">about 7 s</span><span>to write up a 26-minute meeting</span></li>
@@ -270,9 +270,11 @@
 			<div class="fine">
 				<span class="k">The fine print</span>
 				<p>
-					Better Voice uses the internet for two things. It checks for updates, and the first time
-					you record a meeting it downloads two small helper files (about 25 MB) for telling voices
-					apart. Your recordings and transcripts never leave your Mac.
+					Better Voice uses the internet for three things. The first time you open it, it downloads
+					the speech model (about 570 MB) from Hugging Face, where Cohere's model is published. The
+					first time you record a meeting, it downloads two small helper files (about 25 MB) for
+					telling voices apart. And it checks for updates. Your recordings and transcripts never
+					leave your Mac.
 				</p>
 			</div>
 		</div>
@@ -316,7 +318,12 @@
 						audio, so it can hear the other people.</span
 					>
 				</li>
-				<li><span>Press your hotkey and start talking. That's the whole setup.</span></li>
+				<li>
+					<span
+						>Let it download the speech model (about 570 MB, once). It does this while you finish
+						setup. Then press your hotkey and start talking.</span
+					>
+				</li>
 			</ol>
 			<p class="small" style="margin-top:20px">
 				Signed and notarized by Apple, so it opens without warnings, and it keeps itself up to date.
